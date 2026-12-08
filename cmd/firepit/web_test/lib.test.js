@@ -30,7 +30,7 @@ test('frameTypeColor maps frame types to colors within the RGB range', () => {
     assert.equal(frameTypeColor('go', 0), 'rgb(0,173,196)');
     assert.equal(frameTypeColor('ruby', 1), 'rgb(255,155,0)');
     assert.equal(frameTypeColor('unknown', 0.5), null);
-    const types = ['kernel', 'native', 'cpython', 'jvm', 'dotnet', 'v8js', 'ruby', 'perl', 'php', 'beam', 'go', 'rust', 'luajit', 'virtual'];
+    const types = ['kernel', 'native', 'cpython', 'jvm', 'dotnet', 'v8js', 'ruby', 'perl', 'php', 'beam', 'go', 'rust', 'luajit', 'cuda', 'virtual'];
     for (const type of types) {
         for (const saturation of [0, 0.25, 0.5, 1]) {
             const color = frameTypeColor(type, saturation);
