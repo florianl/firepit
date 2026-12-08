@@ -20,6 +20,7 @@ export function frameTypeColor(frameType, saturation) {
         case 'go':     return `rgb(${c(0,50)},${c(173,45)},${c(196,40)})`;
         case 'rust':   return `rgb(${c(183,50)},${c(65,40)},${c(14,25)})`;
         case 'luajit': return `rgb(${c(0,50)},${c(160,50)},${c(210,40)})`;
+        case 'cuda':   return `rgb(${c(118,60)},${c(185,50)},${c(0,40)})`;
         case 'virtual': return `rgb(${c(150,40)},${c(155,40)},${c(165,40)})`;
         default:       return null;
     }

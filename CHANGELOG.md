@@ -3,6 +3,7 @@
 ## Untagged
 
 - Add Spectrogram view
+- Add support for CUDA frames
 
 ## v0.3.0
 
