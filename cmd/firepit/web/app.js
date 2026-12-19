@@ -198,6 +198,17 @@ function togglePause() {
     }
 }
 
+// clearProfiles removes all profiles from the server.
+function clearProfiles() {
+    fetch(window.__BASE_PATH__ + '/api/clear', { method: 'POST' })
+        .then(r => {
+            if (!r.ok) throw httpError(r);
+            // Refresh here, because a paused page gets no events.
+            updateChart(true);
+        })
+        .catch(err => alert('Failed to clear profiles: ' + err.message));
+}
+
 function onViewModeChange(selectedMode) {
     viewMode = selectedMode;
     const filterContainer = document.getElementById('filter-container');
@@ -380,8 +391,7 @@ function updateChart(force) {
         .then(data => {
             if (data) {
                 document.getElementById('profile-count').textContent = data.count || 0;
-                if (data.timeRange)
-                    document.getElementById('time-range').textContent = data.timeRange;
+                document.getElementById('time-range').textContent = data.timeRange || '-';
             }
         })
         .catch(() => {});
@@ -1287,6 +1297,7 @@ function init() {
             startUpdates();
         });
     document.getElementById('pause-btn').addEventListener('click', togglePause);
+    document.getElementById('clear-btn').addEventListener('click', clearProfiles);
     document.getElementById('view-select').addEventListener('change', (e) => {
         onViewModeChange(e.target.value);
     });

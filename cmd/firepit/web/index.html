@@ -12,41 +12,44 @@
 </head>
 <body>
     <div class="header">
-        <h1>🔥 firepit</h1>
-        <div class="header-controls">
-            <div class="header-controls-left">
+        <div class="header-title">
+            <h1>🔥 firepit</h1>
+            <div class="header-status">
+                <div class="header-info">
+                    <span>Profiles: <span id="profile-count">-</span></span>
+                    <span>Last updated: <span id="last-update">never</span></span>
+                    <span>Time range: <span id="time-range">-</span></span>
+                </div>
                 <button class="pause-btn" id="pause-btn">Pause</button>
-                <div class="view-mode-filter">
-                    <label for="view-select">View:</label>
-                    <select id="view-select">
-                        <option value="flamegraph">Flame Graph</option>
-                        <option value="sandwich">Sandwich</option>
-                        <option value="heatmap">Flamescope</option>
-                        <option value="spectrogram">Spectrogram</option>
-                    </select>
-                </div>
-                <div class="view-mode-filter" id="sort-mode-filter">
-                    <label for="sort-select">Sort:</label>
-                    <select id="sort-select">
-                        <option value="time-ordered">Time Ordered</option>
-                        <option value="left-heavy">Left Heavy</option>
-                    </select>
-                </div>
-                <div class="resource-filter">
-                    <label for="resource-key-select">Filter:</label>
-                    <div id="resource-filter-chips" class="vframe-chips"></div>
-                    <select id="resource-key-select">
-                        <option value="">+ attribute</option>
-                    </select>
-                    <select id="resource-value-select" disabled>
-                        <option value="">(select attribute)</option>
-                    </select>
-                </div>
+                <button class="clear-btn" id="clear-btn" title="Remove all stored profiles">Clear</button>
             </div>
-            <div class="header-info header-controls-right">
-                <span>Profiles: <span id="profile-count">-</span></span>
-                <span>Last updated: <span id="last-update">never</span></span>
-                <span>Time range: <span id="time-range">-</span></span>
+        </div>
+        <div class="header-controls">
+            <div class="view-mode-filter">
+                <label for="view-select">View:</label>
+                <select id="view-select">
+                    <option value="flamegraph">Flame Graph</option>
+                    <option value="sandwich">Sandwich</option>
+                    <option value="heatmap">Flamescope</option>
+                    <option value="spectrogram">Spectrogram</option>
+                </select>
+            </div>
+            <div class="view-mode-filter" id="sort-mode-filter">
+                <label for="sort-select">Sort:</label>
+                <select id="sort-select">
+                    <option value="time-ordered">Time Ordered</option>
+                    <option value="left-heavy">Left Heavy</option>
+                </select>
+            </div>
+            <div class="resource-filter">
+                <label for="resource-key-select">Filter:</label>
+                <div id="resource-filter-chips" class="vframe-chips"></div>
+                <select id="resource-key-select">
+                    <option value="">+ attribute</option>
+                </select>
+                <select id="resource-value-select" disabled>
+                    <option value="">(select attribute)</option>
+                </select>
             </div>
         </div>
         <div class="view-mode-filter vframe-row" id="vframe-filter">
