@@ -20,8 +20,8 @@ github.com/rogpeppe/go-internal v1.16.0 h1:O9DK+vNMDVGLr2BeZqmpLeMjiMNkuXfcqntWb
 github.com/rogpeppe/go-internal v1.16.0/go.mod h1:DrUVZyrJU+txYW5/1kwtXQSMFio52ZOxX7yM1VHvnxs=
 go.opentelemetry.io/proto/otlp v1.12.0 h1:QCPOHxzH43EdCgIvfayKyU2/2HFG9xgvE5dhI/YF1iM=
 go.opentelemetry.io/proto/otlp v1.12.0/go.mod h1:A3BYvmmDraYqR7B9xZBGvYyXw+fN4Rd7N2uoZLO2dLI=
-go.opentelemetry.io/proto/otlp/collector/profiles/v1development v0.4.1 h1:buJojifhJDy1KxIGqMTJZi2ofe4ePWmrMAvP/XwbD+Y=
-go.opentelemetry.io/proto/otlp/collector/profiles/v1development v0.4.1/go.mod h1:GQ77lWay7cMMRLKiZQV1ZKTERQWI+Lub4yoeD55yOE0=
+go.opentelemetry.io/proto/otlp/collector/profiles/v1development v0.5.0 h1:PtX96z90tgSAETveV2n3uTNowBlcUt1JYD6oiDboYac=
+go.opentelemetry.io/proto/otlp/collector/profiles/v1development v0.5.0/go.mod h1:+8q+C9XKX+nfRLPYVmKXASBERAGQqIsiwHvXpvmKrUM=
 go.opentelemetry.io/proto/otlp/profiles/v1development v0.5.0 h1:z28aYd+I5IQ4lTpkXVDiok2gtiXAtpVuvj9rWrXr9Sw=
 go.opentelemetry.io/proto/otlp/profiles/v1development v0.5.0/go.mod h1:HJ7qyc6oIYWZxJmRHYQVl3XUEYSTUqpg5rfi1WPtKyA=
 golang.org/x/exp/typeparams v0.0.0-20231108232855-2478ac86f678 h1:1P7xPZEwZMoBoz0Yze5Nx2/4pxj6nw9ZqHWXqP0iRgQ=
