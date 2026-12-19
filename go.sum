@@ -22,8 +22,8 @@ go.opentelemetry.io/proto/otlp v1.12.0 h1:QCPOHxzH43EdCgIvfayKyU2/2HFG9xgvE5dhI/
 go.opentelemetry.io/proto/otlp v1.12.0/go.mod h1:A3BYvmmDraYqR7B9xZBGvYyXw+fN4Rd7N2uoZLO2dLI=
 go.opentelemetry.io/proto/otlp/collector/profiles/v1development v0.4.1 h1:buJojifhJDy1KxIGqMTJZi2ofe4ePWmrMAvP/XwbD+Y=
 go.opentelemetry.io/proto/otlp/collector/profiles/v1development v0.4.1/go.mod h1:GQ77lWay7cMMRLKiZQV1ZKTERQWI+Lub4yoeD55yOE0=
-go.opentelemetry.io/proto/otlp/profiles/v1development v0.4.1 h1:/r6OKUO8PmUMAfAG0lIIZEWQZHa3o56LHMulrusszYo=
-go.opentelemetry.io/proto/otlp/profiles/v1development v0.4.1/go.mod h1:iXB90dhIyHY9OFlaMA3a4pCftOIs6gxbN4kXoLQEtmU=
+go.opentelemetry.io/proto/otlp/profiles/v1development v0.5.0 h1:z28aYd+I5IQ4lTpkXVDiok2gtiXAtpVuvj9rWrXr9Sw=
+go.opentelemetry.io/proto/otlp/profiles/v1development v0.5.0/go.mod h1:HJ7qyc6oIYWZxJmRHYQVl3XUEYSTUqpg5rfi1WPtKyA=
 golang.org/x/exp/typeparams v0.0.0-20231108232855-2478ac86f678 h1:1P7xPZEwZMoBoz0Yze5Nx2/4pxj6nw9ZqHWXqP0iRgQ=
 golang.org/x/exp/typeparams v0.0.0-20231108232855-2478ac86f678/go.mod h1:AbB0pIl9nAr9wVwH+Z2ZpaocVmF5I4GyWCDIsVjR0bk=
 golang.org/x/mod v0.42.0 h1:ICeL3t2L30ljSPHHxDnR4fqVcBt/zR2zJAb9juavmQg=
