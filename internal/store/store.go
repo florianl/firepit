@@ -356,6 +356,29 @@ func (s *Store) Add(resourceProfiles []*profilespb.ResourceProfiles, dictionary 
 	s.notifyChanged()
 }
 
+// Clear removes all profiles and returns their count.
+func (s *Store) Clear() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	removed := 0
+	for _, entries := range s.entries {
+		removed += len(entries)
+	}
+	if removed == 0 {
+		return 0
+	}
+
+	// Keep lastID, because readers ignore profiles that have an old ID.
+	clear(s.entries)
+	s.totalBytes = 0
+	s.resourceAttrs = nil
+	s.attributeKeys = nil
+	s.generation.Add(1)
+	s.notifyChanged()
+	return removed
+}
+
 // Generation returns a counter that changes whenever profiles are added or removed.
 func (s *Store) Generation() uint64 {
 	return s.generation.Load()

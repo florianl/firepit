@@ -15,11 +15,24 @@ body {
     margin: 0;
     font-size: 24px;
 }
+.header-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+}
+.header-status {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
 .header-info {
     font-size: 14px;
     opacity: 0.9;
     display: flex;
     gap: 20px;
+    white-space: nowrap;
 }
 #charts {
     background-color: white;
@@ -81,19 +94,10 @@ body {
 .header-controls {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     margin-top: 12px;
-    gap: 20px;
-}
-.header-controls-left {
-    display: flex;
-    align-items: center;
     gap: 15px;
 }
-.header-controls-right {
-    align-items: center;
-}
-.pause-btn, .export-btn {
+.pause-btn, .clear-btn, .export-btn {
     background-color: rgba(255, 255, 255, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.4);
     color: white;
@@ -103,10 +107,10 @@ body {
     font-size: 13px;
     transition: background-color 0.2s;
 }
-.pause-btn:hover, .export-btn:hover {
+.pause-btn:hover, .clear-btn:hover, .export-btn:hover {
     background-color: rgba(255, 255, 255, 0.3);
 }
-.pause-btn:active, .export-btn:active {
+.pause-btn:active, .clear-btn:active, .export-btn:active {
     background-color: rgba(255, 255, 255, 0.4);
 }
 .export-btn {

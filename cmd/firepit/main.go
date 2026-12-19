@@ -352,6 +352,8 @@ func buildWebUI(st *store.Store, metrics *receiver.Metrics, cfg Config) (*http.S
 	mux.HandleFunc(base+"/api/attribute-keys", compressResponse(cache.wrap(handleAttributeKeys(st))))
 	mux.HandleFunc(base+"/api/config", compressResponse(handleConfig(cfg)))
 	mux.HandleFunc(base+"/api/events", handleEvents(st, done, eventMinInterval, eventHeartbeat))
+	// Other websites must not remove the profiles.
+	mux.Handle(base+"/api/clear", http.NewCrossOriginProtection().Handler(handleClear(st)))
 
 	mux.HandleFunc(base+"/metrics", handleMetrics(st, metrics, time.Now()))
 	mux.HandleFunc(base+"/healthz", handleHealth)
@@ -596,6 +598,22 @@ func handleAttributeKeys(st *store.Store) http.HandlerFunc {
 
 		json.NewEncoder(w).Encode(keys)
 	})
+}
+
+// handleClear removes all profiles.
+func handleClear(st *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			writeJSONError(w, http.StatusMethodNotAllowed, "Method not allowed")
+			return
+		}
+
+		removed := st.Clear()
+		slog.Info("Cleared profiles", "removed", removed)
+		json.NewEncoder(w).Encode(map[string]int{"removed": removed})
+	}
 }
 
 func handleConfig(cfg Config) http.HandlerFunc {

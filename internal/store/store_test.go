@@ -251,6 +251,58 @@ func TestGeneration(t *testing.T) {
 	}
 }
 
+func TestClear(t *testing.T) {
+	s := New(time.Minute, time.Hour, 0)
+	defer s.Close()
+
+	gen := s.Generation()
+	if got := s.Clear(); got != 0 {
+		t.Fatalf("Clear() of an empty store = %d, want 0", got)
+	}
+	if got := s.Generation(); got != gen {
+		t.Fatalf("generation changed from %d to %d by clearing an empty store", gen, got)
+	}
+
+	now := time.Now()
+	addProfile(s, "cpu", now, strAttr("service.name", "api"))
+	addProfile(s, "cpu", now)
+	addProfile(s, "alloc", now)
+	lastID := s.ProfileEntries("cpu(count)")[1].ID
+	gen = s.Generation()
+	changed := s.Changed()
+
+	if got := s.Clear(); got != 3 {
+		t.Fatalf("Clear() = %d, want 3", got)
+	}
+	select {
+	case <-changed:
+	default:
+		t.Error("Clear() did not notify about the change")
+	}
+	if got := s.Generation(); got == gen {
+		t.Error("generation did not change after clearing")
+	}
+	if m := s.Metrics(); m.Profiles != 0 || m.SampleTypes != 0 || m.Bytes != 0 || m.AddedProfiles != 3 {
+		t.Errorf("after clearing: %+v", m)
+	}
+	if got := s.SampleTypes(); len(got) != 0 {
+		t.Errorf("SampleTypes() after clearing = %v", got)
+	}
+	if got := s.ResourceAttributes(); len(got) != 0 {
+		t.Errorf("ResourceAttributes() after clearing = %v", got)
+	}
+	if got := s.AttributeKeys(); len(got) != 0 {
+		t.Errorf("AttributeKeys() after clearing = %v", got)
+	}
+
+	// New profiles must get higher IDs, because readers ignore old IDs.
+	addProfile(s, "cpu", now)
+	entries := s.ProfileEntries("cpu(count)")
+	if len(entries) != 1 || entries[0].ID <= lastID {
+		t.Errorf("entries after clearing = %+v, want one with an ID above %d", entries, lastID)
+	}
+}
+
 // Readers use the returned slices without the lock, so Add must not modify them.
 func TestAddDoesNotModifyReturnedSlices(t *testing.T) {
 	s := New(time.Minute, time.Hour, 0)

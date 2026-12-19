@@ -291,6 +291,9 @@ func TestAPIMethods(t *testing.T) {
 		{http.MethodPost, "/api/attribute-keys", http.StatusMethodNotAllowed, ""},
 		{http.MethodPost, "/api/config", http.StatusMethodNotAllowed, ""},
 		{http.MethodPost, "/api/events", http.StatusMethodNotAllowed, ""},
+		{http.MethodPost, "/api/clear", http.StatusOK, "removed"},
+		{http.MethodGet, "/api/clear", http.StatusMethodNotAllowed, ""},
+		{http.MethodDelete, "/api/clear", http.StatusMethodNotAllowed, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
@@ -499,6 +502,69 @@ func addFilterTestProfiles(st *store.Store) {
 		})
 	}
 	st.Add(rps, dict)
+}
+
+func TestHandleClear(t *testing.T) {
+	st := store.New(5*time.Minute, time.Hour, 0)
+	defer st.Close()
+	mux := buildWebUIMux(t, st, Config{BasePath: "/firepit"})
+	addFilterTestProfiles(st)
+
+	do := func(method, path string, header ...string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, "/firepit"+path, nil)
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		return w
+	}
+	flamegraph := func() string {
+		t.Helper()
+		w := do(http.MethodGet, "/api/flamegraph")
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /api/flamegraph: status = %d: %s", w.Code, w.Body.String())
+		}
+		return strings.TrimSpace(w.Body.String())
+	}
+
+	// The aggregator and the response cache must not keep these profiles.
+	if got := flamegraph(); !strings.Contains(got, "api-1") {
+		t.Fatalf("flame graph before clearing = %s", got)
+	}
+
+	for _, header := range [][]string{
+		{"Sec-Fetch-Site", "cross-site"},
+		{"Origin", "https://attacker.example"},
+	} {
+		if w := do(http.MethodPost, "/api/clear", header...); w.Code != http.StatusForbidden {
+			t.Errorf("POST /api/clear with %v: status = %d, want %d", header, w.Code, http.StatusForbidden)
+		}
+	}
+	if got := st.Metrics().Profiles; got != 3 {
+		t.Fatalf("profiles after rejected requests = %d, want 3", got)
+	}
+
+	w := do(http.MethodPost, "/api/clear", "Sec-Fetch-Site", "same-origin")
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST /api/clear: status = %d: %s", w.Code, w.Body.String())
+	}
+	if got, want := strings.TrimSpace(w.Body.String()), `{"removed":3}`; got != want {
+		t.Errorf("POST /api/clear: body = %s, want %s", got, want)
+	}
+	if got := st.Metrics().Profiles; got != 0 {
+		t.Errorf("profiles after clearing = %d, want 0", got)
+	}
+	if got := flamegraph(); got != "[]" {
+		t.Errorf("flame graph after clearing = %s, want []", got)
+	}
+
+	// The flame graph must show the profiles that the store gets after Clear.
+	addFilterTestProfiles(st)
+	if got := flamegraph(); !strings.Contains(got, "api-1") {
+		t.Errorf("flame graph of profiles added after clearing = %s", got)
+	}
 }
 
 func TestHandleFlamegraphResourceFilters(t *testing.T) {
