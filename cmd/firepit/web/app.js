@@ -5,9 +5,36 @@
 import {
     buildExport,
     exportFilename,
+    formatBytes,
+    formatCount,
+    formatDuration,
+    formatGPUValue,
     formatTime,
     frameColor,
     frameLabel,
+    gpuDepth,
+    gpuDropFrames,
+    gpuFrameColor,
+    gpuFrameLabel,
+    gpuFramePath,
+    gpuFrameStats,
+    gpuHits,
+    gpuKindColor,
+    gpuKindLabel,
+    gpuLayout,
+    gpuMeasureLabel,
+    gpuMeasureNoun,
+    gpuMeasureTotal,
+    gpuPathNodes,
+    gpuPrune,
+    gpuRouteLines,
+    gpuRowBreakdown,
+    gpuRowDetail,
+    gpuRowMean,
+    gpuRowRate,
+    gpuSubtree,
+    gpuWorkKey,
+    gpuWorkRows,
     hasData,
     hasHeatMapData,
     hasSandwichData,
@@ -17,6 +44,8 @@ import {
     offeredResourceFilters,
     resourceFilterParams,
     sanitizeId,
+    sortGPUKinds,
+    sortGPURows,
     sortSandwichFunctions,
     spectrogramLayout,
     toQuery,
@@ -221,6 +250,7 @@ function onViewModeChange(selectedMode) {
         sortFilter.style.display = 'flex';
     }
     document.getElementById('vframe-filter').style.display = viewMode === 'flamegraph' ? 'flex' : 'none';
+    document.getElementById('gpu-controls').style.display = viewMode === 'gpu' ? 'flex' : 'none';
     updateChart(true);
 }
 
@@ -382,6 +412,8 @@ function updateChart(force) {
         fetchAndRenderSpectrogram(query, force);
     } else if (viewMode === 'sandwich') {
         fetchAndRenderSandwich(query, force);
+    } else if (viewMode === 'gpu') {
+        fetchAndRenderGPU(force);
     } else {
         fetchAndRenderFlamegraph(query, force);
     }
@@ -1256,7 +1288,366 @@ function renderDAGGraph(container, sandwichData) {
     .on('mouseleave', hideTooltip);
 }
 
-function setupSandwichDivider(divider, leftPanel) {
+let gpuData = null;
+let gpuMeasure = 'time';
+let gpuGroupBy = 'base';
+let gpuDemangle = true;
+// null: the data makes the decision.
+let gpuHideNative = null;
+let gpuSelectedKey = null;
+// The names of the frames from the root to the frame that limits the table.
+let gpuFocusPath = null;
+let gpuSortColumn = 'value';
+let gpuSortAsc = false;
+// null: the user did not move the divider.
+let gpuLeftWidth = null;
+
+const GPU_ROOT_COLOR = '#c5ccd8';
+const GPU_FLAME_ROW_PX = 18;
+const GPU_MAP_ROW_PX = 8;
+
+function fetchAndRenderGPU(force) {
+    const params = new URLSearchParams();
+    resourceFilterParams(resourceFilters).forEach(f => params.append('resourceType', f));
+    if (!gpuDemangle) params.set('demangle', 'false');
+
+    fetchViewData('/api/gpu-flamegraph', toQuery(params), force)
+        .then(res => {
+            if (res !== null) {
+                gpuData = res.data;
+                renderGPUView();
+            }
+            markUpdated();
+        })
+        .catch(err => {
+            if (isAbort(err)) return;
+            document.getElementById('charts').replaceChildren(errorElement(err));
+        });
+}
+
+function textElement(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+}
+
+function paneTitle(heading, note) {
+    const title = textElement('div', 'gpu-pane-title');
+    title.append(textElement('strong', '', heading), note ? ' · ' + note : '');
+    return title;
+}
+
+function renderGPUView() {
+    const charts = document.getElementById('charts');
+    document.getElementById('tab-strip').style.display = 'none';
+    pendingPanels = new Map();
+    hideTooltip();
+
+    const full = gpuData && gpuData.root;
+    let hasWork = false;
+    for (const option of document.getElementById('gpu-measure-select').options) {
+        option.disabled = gpuMeasureTotal(full, option.value) === 0;
+        hasWork = hasWork || !option.disabled;
+    }
+    const measured = full ? gpuPrune(full, () => true, gpuMeasure) : null;
+    const stats = gpuFrameStats(measured);
+    // Without native frames, a stack that has only native frames is empty.
+    const hideNative = gpuHideNative === null ? stats.other : gpuHideNative;
+    const nativeToggle = document.getElementById('gpu-native-toggle');
+    nativeToggle.checked = hideNative;
+    nativeToggle.disabled = stats.native === 0;
+    nativeToggle.parentElement.title = hideNative && stats.native > 0 ? stats.native + ' native frames are hidden' : '';
+    document.getElementById('gpu-group-select').disabled = !stats.templates;
+
+    if (!measured) {
+        charts.replaceChildren(messageElement('waiting', hasWork
+            ? 'The GPU profiles have no ' + gpuMeasureNoun(gpuMeasure) + '.'
+            : 'Waiting for GPU profiles (gpu_*)...'));
+        return;
+    }
+
+    const shown = hideNative ? gpuDropFrames(measured, n => n.frametype === 'native') : measured;
+    let focusNodes = gpuFocusPath ? gpuPathNodes(shown, gpuFocusPath) : null;
+    if (!focusNodes || focusNodes.length === 0) {
+        gpuFocusPath = null;
+        focusNodes = null;
+    }
+    const scope = focusNodes ? gpuSubtree(shown, gpuFocusPath) : shown;
+
+    const rows = gpuWorkRows(scope, gpuGroupBy, gpuMeasure);
+    const selected = rows.find(r => r.key === gpuSelectedKey) || null;
+    if (!selected) gpuSelectedKey = null;
+
+    const previous = charts.querySelector('.gpu-left');
+    const scrollTop = previous ? previous.scrollTop : 0;
+
+    const container = textElement('div', 'gpu-view');
+    const left = textElement('div', 'sandwich-left gpu-left');
+    const divider = textElement('div', 'sandwich-divider');
+    const right = textElement('div', 'gpu-right');
+    if (gpuLeftWidth !== null) left.style.flex = '0 0 ' + gpuLeftWidth + 'px';
+    container.append(left, divider, right);
+    charts.replaceChildren(container);
+    // Each pane scrolls independently. Thus the view fills the window.
+    container.style.height = Math.max(400, window.innerHeight - container.getBoundingClientRect().top) + 'px';
+
+    const view = { shown, scope, focusNodes, rows, selected, hideNative, stats };
+    renderGPUTable(left, view);
+    left.scrollTop = scrollTop;
+    renderGPUDetail(right, view);
+
+    setupSandwichDivider(divider, left, width => {
+        gpuLeftWidth = width;
+        renderGPUDetail(right, view);
+    });
+}
+
+function renderGPUTable(container, view) {
+    const { scope, focusNodes, rows, stats } = view;
+    const noun = gpuMeasureNoun(gpuMeasure);
+    const grouping = gpuGroupBy === 'base' ? 'variants of one template are one row' : 'one row per name';
+    container.replaceChildren(paneTitle('Work by ' + noun, (stats.templates ? grouping + ' · ' : '') + 'a click selects'));
+
+    if (focusNodes) {
+        const focus = textElement('div', 'gpu-focus');
+        const name = focusNodes[focusNodes.length - 1].name;
+        focus.append('Work below ', chipElement(name, 'Show all GPU work', () => {
+            gpuFocusPath = null;
+            renderGPUView();
+        }));
+        container.appendChild(focus);
+    }
+
+    // The rate and the calls together make the table too wide.
+    const showRate = gpuMeasure === 'moved' && rows.some(r => r.time > 0);
+    const showCalls = gpuMeasure !== 'moved' && rows.some(r => r.calls > 0);
+    sortGPURows(rows, gpuSortColumn, gpuSortAsc);
+    const maxValue = Math.max(...rows.map(r => r.value), 1);
+
+    const table = textElement('table', 'sandwich-table gpu-table');
+    const headerRow = document.createElement('tr');
+    const addHeader = (text, sortKey, className) => {
+        const th = textElement('th', 'sortable' + (className ? ' ' + className : ''), text);
+        if (sortKey === gpuSortColumn) th.classList.add(gpuSortAsc ? 'sorted-asc' : 'sorted-desc');
+        th.addEventListener('click', () => {
+            if (gpuSortColumn === sortKey) {
+                gpuSortAsc = !gpuSortAsc;
+            } else {
+                gpuSortColumn = sortKey;
+                // Names are easier to read from A to Z, numbers from the largest.
+                gpuSortAsc = sortKey === 'name';
+            }
+            renderGPUView();
+        });
+        headerRow.appendChild(th);
+    };
+    let workHeader = 'Work';
+    if (gpuMeasure === 'time') {
+        workHeader = 'Work · grid · block';
+    } else if (rows.some(r => r.routes.length > 0)) {
+        workHeader = 'Work · source → destination';
+    }
+    addHeader(workHeader, 'name');
+    addHeader(gpuMeasureLabel(gpuMeasure), 'value', 'metric');
+    if (showRate) {
+        addHeader('GPU time', 'time', 'metric');
+        addHeader('Rate', 'rate', 'metric');
+    }
+    if (showCalls) {
+        addHeader('Calls', 'calls', 'metric');
+        addHeader(gpuMeasure === 'time' ? 'Mean' : 'Mean size', 'mean', 'metric');
+    }
+    const thead = document.createElement('thead');
+    thead.appendChild(headerRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    rows.forEach(row => {
+        const tr = document.createElement('tr');
+        tr.classList.toggle('selected', row.key === gpuSelectedKey);
+        tr.addEventListener('click', () => {
+            gpuSelectedKey = row.key === gpuSelectedKey ? null : row.key;
+            renderGPUView();
+        });
+
+        const work = textElement('td', 'gpu-work');
+        const dot = textElement('span', 'gpu-dot');
+        dot.style.backgroundColor = gpuKindColor(row.kind);
+        dot.title = gpuKindLabel(row.kind);
+        const name = textElement('div', 'gpu-name');
+        name.append(dot, textElement('span', '', row.name));
+        name.title = row.name;
+        work.appendChild(name);
+        const detail = gpuRowDetail(row, gpuMeasure);
+        if (detail) {
+            const sub = textElement('div', 'gpu-sub', detail);
+            // One route is fully in the row.
+            if (gpuMeasure === 'moved' && row.routes.length > 1) sub.title = gpuRouteLines(row).join('\n');
+            work.appendChild(sub);
+        }
+        tr.appendChild(work);
+
+        const time = textElement('td', 'metric');
+        const cell = textElement('div', 'gpu-time', formatGPUValue(row.value, gpuMeasure));
+        const track = textElement('span', 'gpu-bar-track');
+        const bar = textElement('span', 'gpu-bar');
+        bar.style.width = Math.max(2, Math.round(100 * row.value / maxValue)) + '%';
+        track.appendChild(bar);
+        cell.appendChild(track);
+        time.appendChild(cell);
+        time.title = (100 * row.value / scope.value).toFixed(1) + '% of the ' + noun;
+        tr.appendChild(time);
+
+        if (showRate) {
+            const rate = gpuRowRate(row);
+            tr.appendChild(textElement('td', 'metric', row.time > 0 ? formatDuration(row.time) : ''));
+            tr.appendChild(textElement('td', 'metric', rate === null ? '' : formatBytes(rate) + '/s'));
+        }
+        if (showCalls) {
+            const mean = gpuRowMean(row);
+            tr.appendChild(textElement('td', 'metric', row.calls > 0 ? formatCount(row.calls) : ''));
+            tr.appendChild(textElement('td', 'metric', mean === null ? '' : formatGPUValue(mean, gpuMeasure)));
+        }
+        tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    container.appendChild(table);
+}
+
+function gpuLegendItem(color, label) {
+    const item = textElement('span', 'gpu-legend-item');
+    const swatch = textElement('span', 'gpu-swatch');
+    swatch.style.backgroundColor = color;
+    item.append(swatch, label);
+    return item;
+}
+
+function renderGPUDetail(container, view) {
+    const { shown, scope, focusNodes, rows, selected, hideNative, stats } = view;
+    const matches = selected ? node => gpuWorkKey(node, gpuGroupBy) === selected.key : () => true;
+
+    const noun = gpuMeasureNoun(gpuMeasure);
+    const notes = [formatGPUValue(selected ? selected.value : scope.value, gpuMeasure)];
+    if (selected) {
+        notes.push((100 * selected.value / scope.value).toFixed(1) + '% of the ' + noun + (focusNodes ? ' below the frame' : ''));
+        const mean = gpuRowMean(selected);
+        if (mean !== null) notes.push(formatCount(selected.calls) + ' calls', 'mean ' + formatGPUValue(mean, gpuMeasure));
+        if (gpuMeasure === 'time') {
+            if (selected.bytes > 0) notes.push(formatBytes(selected.bytes));
+        } else if (selected.time > 0) {
+            notes.push(formatDuration(selected.time) + ' GPU time');
+        }
+        const rate = gpuRowRate(selected);
+        if (rate !== null) notes.push(formatBytes(rate) + '/s');
+    } else {
+        notes.push('select a row to see only its call paths');
+    }
+    const title = paneTitle(selected ? 'Call paths of the selected row' : 'Call paths of all GPU work', notes.join(' · '));
+
+    const legend = textElement('div', 'gpu-legend');
+    sortGPUKinds((selected ? [selected] : rows).map(r => r.kind)).forEach(kind => {
+        legend.appendChild(gpuLegendItem(gpuKindColor(kind), gpuKindLabel(kind)));
+    });
+    if (stats.other) legend.appendChild(gpuLegendItem(gpuFrameColor({}), 'frame of the call'));
+    if (!hideNative && stats.native > 0) legend.appendChild(gpuLegendItem(gpuFrameColor({ frametype: 'native' }), 'native frame'));
+    if (stats.ranges) legend.appendChild(gpuLegendItem(gpuFrameColor({ frametype: 'cuda', name: 'range:' }), 'range (operator, NVTX)'));
+
+    const flame = textElement('div', 'gpu-flame');
+    const mapTitle = paneTitle('Position in all ' + noun,
+        (selected ? 'the selected call paths keep their color · ' : '') + 'a click on a frame limits the table to the work below it');
+    const map = textElement('div', 'gpu-map');
+    const breakdown = textElement('div', 'gpu-breakdown');
+    container.replaceChildren(title, legend, flame, mapTitle, map, breakdown);
+    if (selected) renderGPUBreakdown(breakdown, selected);
+
+    // A copy, because the flame graph writes its zoom state into the data.
+    const tree = gpuPrune(scope, matches, gpuMeasure);
+    tree.name = selected ? 'selected GPU work' : 'all GPU work';
+    renderGPUFlame(flame, tree);
+
+    // Selected work outside of the frame that limits the table is not in the table.
+    let hits = null;
+    if (selected || focusNodes) {
+        const focusNode = focusNodes ? focusNodes[focusNodes.length - 1] : shown;
+        hits = gpuHits(focusNode, matches);
+        if (focusNodes && hits.has(focusNode)) {
+            hits.add(shown);
+            focusNodes.forEach(n => hits.add(n));
+        }
+    }
+    renderGPUMap(map, shown, hits, focusNodes ? focusNodes[focusNodes.length - 1] : null);
+}
+
+function renderGPUBreakdown(container, row) {
+    for (const block of gpuRowBreakdown(row, gpuMeasure)) {
+        const table = textElement('table', 'gpu-breakdown-table');
+        const addRow = (cells, tag) => {
+            const tr = document.createElement('tr');
+            cells.forEach((cell, i) => tr.appendChild(textElement(tag, i < block.labels ? 'label' : 'metric', cell)));
+            table.appendChild(tr);
+        };
+        addRow(block.columns, 'th');
+        block.lines.forEach(line => addRow(line, 'td'));
+
+        const el = textElement('div', 'gpu-breakdown-block');
+        const count = block.total > block.count ? block.count + ' of ' + block.total : String(block.count);
+        el.append(paneTitle(block.title + ' of the selected row', count), table);
+        container.appendChild(el);
+    }
+}
+
+function renderGPUFlame(container, tree) {
+    const fg = flamegraph.default()
+        .width(container.clientWidth)
+        .cellHeight(GPU_FLAME_ROW_PX)
+        // Without a height, the flame graph adds two empty rows.
+        .height(gpuDepth(tree) * GPU_FLAME_ROW_PX)
+        .minHeight(1)
+        // The view draws the flame graph again for each click on a row.
+        .transitionDuration(0)
+        .sort((a, b) => b.value - a.value)
+        .minFrameSize(MIN_FRAME_PX)
+        .setLabelHandler(d => gpuFrameLabel(d.data, tree.value, gpuMeasure))
+        .setColorMapper(d => d.depth === 0 ? GPU_ROOT_COLOR : gpuFrameColor(d.data));
+    d3.select(container).datum(tree).call(fg);
+}
+
+// hits: the frames that keep their color. null: all frames.
+function renderGPUMap(container, tree, hits, focusNode) {
+    const width = container.clientWidth;
+    const frames = gpuLayout(tree, 0.5 / width);
+    const depth = frames.reduce((max, f) => Math.max(max, f.depth), 0);
+
+    const svg = d3.select(container).append('svg')
+        .attr('width', width)
+        .attr('height', (depth + 1) * GPU_MAP_ROW_PX)
+        .style('display', 'block');
+
+    svg.selectAll('rect')
+        .data(frames)
+        .join('rect')
+        .attr('class', f => 'gpu-map-frame' + (f.node === focusNode ? ' focused' : ''))
+        .attr('x', f => f.x0 * width)
+        .attr('y', f => (depth - f.depth) * GPU_MAP_ROW_PX)
+        .attr('width', f => Math.max((f.x1 - f.x0) * width - 0.5, 0.5))
+        .attr('height', GPU_MAP_ROW_PX - 1)
+        .attr('fill', f => f.depth === 0 ? GPU_ROOT_COLOR : gpuFrameColor(f.node))
+        .attr('opacity', f => hits && !hits.has(f.node) ? 0.25 : 1)
+        .on('mousemove', (event, f) => {
+            const name = textElement('strong', '', f.depth === 0 ? 'all GPU work' : f.node.name);
+            const share = (100 * f.node.value / tree.value).toFixed(1) + '% of all ' + gpuMeasureNoun(gpuMeasure);
+            showTooltip(event, name, document.createElement('br'), formatGPUValue(f.node.value, gpuMeasure) + ' · ' + share);
+        })
+        .on('mouseleave', hideTooltip)
+        .on('click', (event, f) => {
+            // The root and the current frame remove the limit.
+            gpuFocusPath = f.depth === 0 || f.node === focusNode ? null : gpuFramePath(f);
+            renderGPUView();
+        });
+}
+
+function setupSandwichDivider(divider, leftPanel, onResize) {
     divider.addEventListener('mousedown', (e) => {
         const startX = e.clientX;
         const startWidth = leftPanel.clientWidth;
@@ -1275,6 +1666,7 @@ function setupSandwichDivider(divider, leftPanel) {
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
             document.body.style.userSelect = '';
+            if (onResize) onResize(leftPanel.clientWidth);
         };
         document.addEventListener('mousemove', onMove);
         document.addEventListener('mouseup', onUp);
@@ -1324,6 +1716,32 @@ function init() {
     document.getElementById('sort-select').addEventListener('change', (e) => {
         sortMode = e.target.value;
         if (viewMode === 'flamegraph') updateChart(true);
+    });
+    document.getElementById('gpu-measure-select').addEventListener('change', (e) => {
+        gpuMeasure = e.target.value;
+        // The table has different columns now.
+        gpuSortColumn = 'value';
+        gpuSortAsc = false;
+        renderGPUView();
+    });
+    document.getElementById('gpu-group-select').addEventListener('change', (e) => {
+        gpuGroupBy = e.target.value;
+        // The rows have different keys now.
+        gpuSelectedKey = null;
+        renderGPUView();
+    });
+    document.getElementById('gpu-native-toggle').addEventListener('change', (e) => {
+        gpuHideNative = e.target.checked;
+        // The path to the frame can go through native frames.
+        gpuFocusPath = null;
+        renderGPUView();
+    });
+    document.getElementById('gpu-demangle-toggle').addEventListener('change', (e) => {
+        gpuDemangle = e.target.checked;
+        // The frames have different names now.
+        gpuSelectedKey = null;
+        gpuFocusPath = null;
+        updateChart(true);
     });
 }
 

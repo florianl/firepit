@@ -347,6 +347,7 @@ func buildWebUI(st *store.Store, metrics *receiver.Metrics, cfg Config) (*http.S
 	mux.HandleFunc(base+"/api/spectrogram", compressResponse(cache.wrap(handleSpectrogram(st))))
 	mux.HandleFunc(base+"/api/sandwich", compressResponse(cache.wrap(handleSandwich(st, agg, cfg.VirtualFrames))))
 	mux.HandleFunc(base+"/api/sandwich-detail", compressResponse(cache.wrap(handleSandwichDetail(st, agg, cfg.VirtualFrames))))
+	mux.HandleFunc(base+"/api/gpu-flamegraph", compressResponse(cache.wrap(handleGPUFlamegraph(st))))
 	mux.HandleFunc(base+"/api/profiles", compressResponse(cache.wrap(handleProfiles(st))))
 	mux.HandleFunc(base+"/api/resource-attributes", compressResponse(cache.wrap(handleResourceAttributes(st))))
 	mux.HandleFunc(base+"/api/attribute-keys", compressResponse(cache.wrap(handleAttributeKeys(st))))
@@ -674,5 +675,24 @@ func handleSandwichDetail(st *store.Store, agg *profiler.Aggregator, defaultVirt
 		}
 
 		json.NewEncoder(w).Encode(result)
+	})
+}
+
+func handleGPUFlamegraph(st *store.Store) http.HandlerFunc {
+	return getJSON(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		filters := q["resourceType"]
+		opts := profiler.GPUOptions{Demangle: q.Get("demangle") != "false"}
+
+		profiles := make(map[string][]store.ProfileEntry)
+		for _, t := range st.SampleTypes() {
+			if profiler.IsGPUProfile(t) {
+				profiles[t] = profiler.FilterByResource(st.ProfileEntries(t), filters)
+			}
+		}
+
+		if err := json.NewEncoder(w).Encode(profiler.ToGPUFlamegraph(profiles, opts)); err != nil {
+			writeEncodingError(w, err)
+		}
 	})
 }

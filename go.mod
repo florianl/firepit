@@ -3,6 +3,7 @@ module github.com/florianl/firepit
 go 1.26.12
 
 require (
+	github.com/ianlancetaylor/demangle v0.0.0-20261130012334-e0087895d102
 	go.opentelemetry.io/proto/otlp v1.12.0
 	go.opentelemetry.io/proto/otlp/collector/profiles/v1development v0.5.0
 	go.opentelemetry.io/proto/otlp/profiles/v1development v0.5.0

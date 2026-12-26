@@ -30,6 +30,7 @@
                 <select id="view-select">
                     <option value="flamegraph">Flame Graph</option>
                     <option value="sandwich">Sandwich</option>
+                    <option value="gpu">GPU Work</option>
                     <option value="heatmap">Flamescope</option>
                     <option value="spectrogram">Spectrogram</option>
                 </select>
@@ -40,6 +41,21 @@
                     <option value="time-ordered">Time Ordered</option>
                     <option value="left-heavy">Left Heavy</option>
                 </select>
+            </div>
+            <div class="view-mode-filter" id="gpu-controls" style="display:none">
+                <label for="gpu-measure-select">Measure:</label>
+                <select id="gpu-measure-select">
+                    <option value="time">GPU time</option>
+                    <option value="moved">Data moved</option>
+                    <option value="allocated">Allocated</option>
+                </select>
+                <label for="gpu-group-select">Group by:</label>
+                <select id="gpu-group-select">
+                    <option value="base">Base name</option>
+                    <option value="name">Full name</option>
+                </select>
+                <label class="gpu-toggle"><input type="checkbox" id="gpu-native-toggle"><span>hide native frames</span></label>
+                <label class="gpu-toggle"><input type="checkbox" id="gpu-demangle-toggle" checked>demangle</label>
             </div>
             <div class="resource-filter">
                 <label for="resource-key-select">Filter:</label>

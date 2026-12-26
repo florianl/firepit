@@ -78,6 +78,20 @@ The Sandwich view provides a targeted, call-graph perspective for analyzing spec
 
 ![Sandwich view showing caller and callee graphs](img/sandwich.png)
 
+### GPU Work View
+
+The GPU Work view shows the GPU work of the `gpu_<kind>_time` and `gpu_<kind>_bytes` profiles. The table on the left lists the GPU work. With *Group by: Base name*, the instances of one C++ template are one row. Select a row to see only the call paths of that work on the right. The small flame graph below shows where the selected work is in the total. Click a frame there to limit the table to the work below that frame.
+
+*Measure* selects the value that gives the order of the table and the width of the frames:
+
+| Measure | Value | Profiles |
+|---------|-------|----------|
+| GPU time | The time of the GPU work. | All `gpu_<kind>_time` profiles. |
+| Data moved | The bytes that the copy operations, the fill operations and unified memory moved. | `gpu_mem_bytes` and `gpu_uvm_bytes`. |
+| Allocated | The bytes that the application allocated. This is not the memory that is in use. | `gpu_alloc_bytes`. |
+
+The *Calls* and *Mean* columns show only if a `gpu_<kind>_*` profile with the unit `count` gives the calls of the same stacks.
+
 ## ⚠️ Development and Demo Use Only
 
 Firepit is designed for **development and demo purposes only**. It is **not intended for production use**.
