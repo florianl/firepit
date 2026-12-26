@@ -39,7 +39,6 @@ body {
     min-height: 400px;
     overflow: auto;
     width: 100%;
-    scrollbar-gutter: stable;
 }
 .tab-panel {
     display: none;
@@ -50,6 +49,16 @@ body {
 }
 .tab-panel.active.sandwich-container {
     display: flex;
+}
+.tab-panel.active.flame-panel {
+    display: flex;
+    /* The root frame is at the bottom. A reversed column starts the scroll there. */
+    flex-direction: column-reverse;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+.flame-panel > svg {
+    flex: none;
 }
 .status-box {
     padding: 20px;

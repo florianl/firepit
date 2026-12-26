@@ -277,8 +277,10 @@ function renderFlamegraph(containerId, data) {
     if (!container) return;
     container.replaceChildren();
 
-    const width = document.documentElement.clientWidth;
     const height = Math.max(400, window.innerHeight - 220);
+    // The panel scrolls if the stacks are deeper than the window.
+    container.style.maxHeight = height + 'px';
+    const width = container.clientWidth;
 
     const sortFn = sortMode === 'left-heavy'
         ? (a, b) => b.value - a.value
@@ -286,7 +288,9 @@ function renderFlamegraph(containerId, data) {
 
     const fg = flamegraph.default()
         .width(width)
-        .height(height)
+        .minHeight(height)
+        // Zoom can show deep frames that were too narrow before.
+        .resetHeightOnZoom(true)
         .sort(sortFn)
         .minFrameSize(MIN_FRAME_PX)
         .setLabelHandler(function(d) {
@@ -555,6 +559,7 @@ function fetchAndRenderFlamegraph(query, force) {
     renderTabbedView('/api/flamegraph', query, force, {
         hasEntryData: g => hasData(g.root),
         renderPanel: (panelId, g) => renderFlamegraph(panelId, g.root),
+        panelClass: ' flame-panel',
         onData: graphs => { currentGraphs = graphs; },
     });
 }
