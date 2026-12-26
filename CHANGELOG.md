@@ -5,6 +5,7 @@
 - Add Spectrogram view
 - Add support for CUDA frames
 - Add Clear button and `POST /api/clear` to remove all profiles
+- Add GPU Work view for the time and the bytes of GPU work
 
 ## v0.3.0
 

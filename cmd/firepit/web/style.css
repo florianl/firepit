@@ -359,3 +359,158 @@ svg g.flame-highlight text {
     text-align: right;
     white-space: nowrap;
 }
+.gpu-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+}
+.gpu-toggle input:disabled + span {
+    opacity: 0.5;
+}
+.gpu-view {
+    display: flex;
+    width: 100%;
+    min-height: 400px;
+}
+.gpu-left {
+    flex: 0 0 46%;
+}
+.gpu-right {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    background: white;
+    padding: 0 14px 14px;
+}
+.gpu-pane-title {
+    padding: 10px 10px 6px;
+    font-size: 13px;
+    color: #666;
+}
+.gpu-pane-title strong {
+    color: #222;
+}
+.gpu-right .gpu-pane-title {
+    padding-left: 0;
+    padding-right: 0;
+}
+.gpu-focus {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px 8px;
+    font-size: 13px;
+    color: #666;
+}
+.gpu-focus .vframe-chip {
+    background-color: #2c3e50;
+    max-width: 100%;
+    overflow: hidden;
+}
+.gpu-table .gpu-work {
+    font-family: 'Courier New', monospace;
+    word-break: break-all;
+}
+.gpu-table th.metric {
+    text-align: right;
+}
+.gpu-name {
+    display: flex;
+    align-items: baseline;
+}
+.gpu-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+}
+.gpu-sub {
+    margin: 2px 0 0 14px;
+    font-size: 12px;
+    color: #777;
+    word-break: normal;
+    overflow-wrap: anywhere;
+}
+.gpu-time {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+}
+.gpu-bar-track {
+    flex: none;
+    display: flex;
+    width: 48px;
+}
+.gpu-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: #257de0;
+}
+.gpu-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    padding-bottom: 6px;
+    font-size: 12px;
+    color: #666;
+}
+.gpu-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 5px;
+    border-radius: 2px;
+}
+.gpu-flame .d3-flame-graph-label {
+    font-family: 'Courier New', monospace;
+}
+.gpu-breakdown {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0 32px;
+    margin-top: 8px;
+}
+.gpu-breakdown-block {
+    min-width: 0;
+    max-width: 100%;
+}
+.gpu-breakdown-table {
+    border-collapse: collapse;
+    font-size: 12px;
+}
+.gpu-breakdown-table th,
+.gpu-breakdown-table td {
+    padding: 3px 0 3px 20px;
+    text-align: left;
+    vertical-align: top;
+}
+.gpu-breakdown-table th {
+    color: #666;
+    border-bottom: 1px solid #dde1e6;
+}
+.gpu-breakdown-table td {
+    border-bottom: 1px solid #f0f2f4;
+}
+.gpu-breakdown-table th:first-child,
+.gpu-breakdown-table td:first-child {
+    padding-left: 0;
+}
+.gpu-breakdown-table td.label {
+    font-family: 'Courier New', monospace;
+    overflow-wrap: anywhere;
+}
+.gpu-breakdown-table .metric {
+    text-align: right;
+    white-space: nowrap;
+}
+.gpu-map-frame {
+    cursor: pointer;
+}
+.gpu-map-frame.focused {
+    stroke: #222;
+    stroke-width: 1.5;
+}

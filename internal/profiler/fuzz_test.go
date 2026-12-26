@@ -146,7 +146,30 @@ func exerciseRequest(t *testing.T, req *collectorprofiles.ExportProfilesServiceR
 			encode(ExtractSandwichGraphs(root, function))
 
 			encode(NamedFlamescope{Type: sampleType, Data: ToHeatMap(entries)})
+
+			gpu := ToGPUFlamegraph(map[string][]store.ProfileEntry{
+				"gpu_fuzz_time(nanoseconds)": entries,
+				"gpu_fuzz_bytes(bytes)":      entries,
+				"gpu_fuzz_calls(count)":      entries,
+			}, GPUOptions{Demangle: true})
+			encode(gpu)
+			checkGPUNode(t, gpu.Root)
 		}
+	}
+}
+
+func checkGPUNode(t *testing.T, node *GPUNode) {
+	t.Helper()
+	seen := make(map[string]bool, len(node.Children))
+	for _, child := range node.Children {
+		if seen[child.Name] {
+			t.Fatalf("node %q has two children named %q", node.Name, child.Name)
+		}
+		seen[child.Name] = true
+		if child.Value < 0 || child.Value > node.Value {
+			t.Fatalf("node %q with %d ns has child %q with %d ns", node.Name, node.Value, child.Name, child.Value)
+		}
+		checkGPUNode(t, child)
 	}
 }
 

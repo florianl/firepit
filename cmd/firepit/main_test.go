@@ -285,6 +285,8 @@ func TestAPIMethods(t *testing.T) {
 		{http.MethodGet, "/api/sandwich", http.StatusOK, ""},
 		{http.MethodPost, "/api/sandwich", http.StatusMethodNotAllowed, ""},
 		{http.MethodPost, "/api/sandwich-detail?functionName=main", http.StatusMethodNotAllowed, ""},
+		{http.MethodGet, "/api/gpu-flamegraph", http.StatusOK, "root"},
+		{http.MethodPost, "/api/gpu-flamegraph", http.StatusMethodNotAllowed, ""},
 		{http.MethodGet, "/api/profiles", http.StatusOK, "count"},
 		{http.MethodDelete, "/api/profiles", http.StatusMethodNotAllowed, ""},
 		{http.MethodPost, "/api/resource-attributes", http.StatusMethodNotAllowed, ""},
@@ -884,5 +886,83 @@ func TestHandleSpectrogramSeparatesSampleTypes(t *testing.T) {
 	}
 	if len(got) != 2 || got["cpu"] != 3 || got["alloc"] != 7 {
 		t.Fatalf("expected cpu=3 and alloc=7 in separate spectrograms, got %v", got)
+	}
+}
+
+func TestHandleGPUFlamegraph(t *testing.T) {
+	st := store.New(5*time.Minute, time.Hour, 0)
+	defer st.Close()
+	mux := buildWebUIMux(t, st, Config{})
+
+	const kernel = "_ZN2at6native4fillIfEEvT_"
+	dict := &profilespb.ProfilesDictionary{
+		StringTable:   []string{"", "gpu_kernel_time", "nanoseconds", kernel, "train", "gpu_launches", "count"},
+		FunctionTable: []*profilespb.Function{{}, {NameStrindex: 3}, {NameStrindex: 4}},
+		LocationTable: []*profilespb.Location{
+			{},
+			{Lines: []*profilespb.Line{{FunctionIndex: 1}}},
+			{Lines: []*profilespb.Line{{FunctionIndex: 2}}},
+		},
+		StackTable: []*profilespb.Stack{{}, {LocationIndices: []int32{1, 2}}, {LocationIndices: []int32{2}}},
+	}
+	var rps []*profilespb.ResourceProfiles
+	for i, service := range []string{"trainer", "evaluator"} {
+		rps = append(rps, &profilespb.ResourceProfiles{
+			Resource: &resourcepb.Resource{Attributes: []*commonpb.KeyValue{
+				{Key: "service.name", Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: service}}},
+			}},
+			ScopeProfiles: []*profilespb.ScopeProfiles{{Profiles: []*profilespb.Profile{
+				{
+					SampleType: &profilespb.ValueType{TypeStrindex: 1, UnitStrindex: 2},
+					Samples:    []*profilespb.Sample{{StackIndex: 1, Values: []int64{int64(i+1) * 100}}},
+				},
+				// No GPU work in the stack: not in the result.
+				{
+					SampleType: &profilespb.ValueType{TypeStrindex: 5, UnitStrindex: 6},
+					Samples:    []*profilespb.Sample{{StackIndex: 2, Values: []int64{7}}},
+				},
+			}}},
+		})
+	}
+	st.Add(rps, dict)
+
+	tests := []struct {
+		query string
+		value int64
+		name  string
+		base  string
+	}{
+		{"", 300, "at::native::fill<float>", "at::native::fill"},
+		{"?resourceType=service.name:trainer", 100, "at::native::fill<float>", "at::native::fill"},
+		{"?demangle=false", 300, kernel, ""},
+		{"?resourceType=service.name:none", 0, "", ""},
+	}
+	for _, tt := range tests {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/gpu-flamegraph"+tt.query, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%q: status = %d", tt.query, w.Code)
+		}
+		var got profiler.GPUFlamegraph
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%q: %v", tt.query, err)
+		}
+		if got.Root == nil || got.Root.Value != tt.value {
+			t.Fatalf("%q: root = %+v, want %d ns", tt.query, got.Root, tt.value)
+		}
+		if tt.value == 0 {
+			if len(got.Root.Children) != 0 {
+				t.Errorf("%q: got %d children, want none", tt.query, len(got.Root.Children))
+			}
+			continue
+		}
+		train := got.Root.Children[0]
+		if len(got.Root.Children) != 1 || train.Name != "train" || len(train.Children) != 1 {
+			t.Fatalf("%q: unexpected tree %s", tt.query, w.Body.String())
+		}
+		leaf := train.Children[0]
+		if leaf.Name != tt.name || leaf.Work == nil || leaf.Work.Kind != "kernel" || leaf.Work.Base != tt.base || leaf.Work.Time != tt.value {
+			t.Errorf("%q: leaf = %q with %+v, want %q with base %q and %d ns", tt.query, leaf.Name, leaf.Work, tt.name, tt.base, tt.value)
+		}
 	}
 }
