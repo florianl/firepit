@@ -80,7 +80,9 @@ The Sandwich view provides a targeted, call-graph perspective for analyzing spec
 
 ### GPU Work View
 
-The GPU Work view shows the GPU work of the `gpu_<kind>_time` and `gpu_<kind>_bytes` profiles. The table on the left lists the GPU work. With *Group by: Base name*, the instances of one C++ template are one row. Select a row to see only the call paths of that work on the right. The small flame graph below shows where the selected work is in the total. Click a frame there to limit the table to the work below that frame.
+The GPU Work view shows the GPU work of the `gpu_<kind>_time` and `gpu_<kind>_bytes` profiles. The table on the left lists the GPU work. With *Group by: Base name*, the instances of one C++ template are one row.
+
+If you do not select a row, the right side shows the call paths of all GPU work. Select a row to see only the call paths of that work. Then, a small flame graph below the call paths shows where the selected work is in the total. Click a frame there to limit the table to the work below that frame.
 
 *Measure* selects the value that gives the order of the table and the width of the frames:
 

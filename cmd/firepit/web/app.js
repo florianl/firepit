@@ -1559,11 +1559,8 @@ function renderGPUDetail(container, view) {
     if (stats.ranges) legend.appendChild(gpuLegendItem(gpuFrameColor({ frametype: 'cuda', name: 'range:' }), 'range (operator, NVTX)'));
 
     const flame = textElement('div', 'gpu-flame');
-    const mapTitle = paneTitle('Position in all ' + noun,
-        (selected ? 'the selected call paths keep their color · ' : '') + 'a click on a frame limits the table to the work below it');
-    const map = textElement('div', 'gpu-map');
     const breakdown = textElement('div', 'gpu-breakdown');
-    container.replaceChildren(title, legend, flame, mapTitle, map, breakdown);
+    container.replaceChildren(title, legend, flame, breakdown);
     if (selected) renderGPUBreakdown(breakdown, selected);
 
     // A copy, because the flame graph writes its zoom state into the data.
@@ -1571,17 +1568,22 @@ function renderGPUDetail(container, view) {
     tree.name = selected ? 'selected GPU work' : 'all GPU work';
     renderGPUFlame(flame, tree);
 
+    // If there is no selected row and no limit, the map shows the same frames as the flame graph.
+    if (!selected && !focusNodes) return;
+
+    const mapTitle = paneTitle('Position in all ' + noun,
+        (selected ? 'the selected call paths keep their color · ' : '') + 'a click on a frame limits the table to the work below it');
+    const map = textElement('div', 'gpu-map');
+    breakdown.before(mapTitle, map);
+
     // Selected work outside of the frame that limits the table is not in the table.
-    let hits = null;
-    if (selected || focusNodes) {
-        const focusNode = focusNodes ? focusNodes[focusNodes.length - 1] : shown;
-        hits = gpuHits(focusNode, matches);
-        if (focusNodes && hits.has(focusNode)) {
-            hits.add(shown);
-            focusNodes.forEach(n => hits.add(n));
-        }
+    const focusNode = focusNodes ? focusNodes[focusNodes.length - 1] : null;
+    const hits = gpuHits(focusNode || shown, matches);
+    if (focusNode && hits.has(focusNode)) {
+        hits.add(shown);
+        focusNodes.forEach(n => hits.add(n));
     }
-    renderGPUMap(map, shown, hits, focusNodes ? focusNodes[focusNodes.length - 1] : null);
+    renderGPUMap(map, shown, hits, focusNode);
 }
 
 function renderGPUBreakdown(container, row) {
