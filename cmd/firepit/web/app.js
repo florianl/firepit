@@ -1432,8 +1432,9 @@ function renderGPUTable(container, view) {
 
     const table = textElement('table', 'sandwich-table gpu-table');
     const headerRow = document.createElement('tr');
-    const addHeader = (text, sortKey, className) => {
+    const addHeader = (text, sortKey, className, hint) => {
         const th = textElement('th', 'sortable' + (className ? ' ' + className : ''), text);
+        if (hint) th.title = hint;
         if (sortKey === gpuSortColumn) th.classList.add(gpuSortAsc ? 'sorted-asc' : 'sorted-desc');
         th.addEventListener('click', () => {
             if (gpuSortColumn === sortKey) {
@@ -1456,8 +1457,8 @@ function renderGPUTable(container, view) {
     addHeader(workHeader, 'name');
     addHeader(gpuMeasureLabel(gpuMeasure), 'value', 'metric');
     if (showRate) {
-        addHeader('GPU time', 'time', 'metric');
-        addHeader('Rate', 'rate', 'metric');
+        addHeader('Total GPU time', 'time', 'metric');
+        addHeader('Mean rate', 'rate', 'metric', 'The data moved divided by the GPU time');
     }
     if (showCalls) {
         addHeader('Calls', 'calls', 'metric');
