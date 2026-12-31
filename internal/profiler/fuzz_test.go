@@ -151,7 +151,7 @@ func exerciseRequest(t *testing.T, req *collectorprofiles.ExportProfilesServiceR
 				"gpu_fuzz_time(nanoseconds)": entries,
 				"gpu_fuzz_bytes(bytes)":      entries,
 				"gpu_fuzz_calls(count)":      entries,
-			}, GPUOptions{Demangle: true})
+			})
 			encode(gpu)
 			checkGPUNode(t, gpu.Root)
 		}

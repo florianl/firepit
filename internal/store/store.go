@@ -180,6 +180,7 @@ type Store struct {
 	maxAge          time.Duration
 	cleanupInterval time.Duration
 	maxMemory       int64 // 0 = unlimited
+	demangler       *demangler
 	totalBytes      int64
 	lastID          uint64 // guarded by mu
 	generation      atomic.Uint64
@@ -225,29 +226,45 @@ func (s *Store) Metrics() Metrics {
 	return m
 }
 
+// Option configures a Store.
+type Option func(*Store)
+
+// WithoutDemangle makes the store keep function names as the profiler sent them.
+func WithoutDemangle() Option {
+	return func(s *Store) { s.demangler = nil }
+}
+
 // New creates a new Store with the specified max age, cleanup interval, and max memory.
 // maxMemory of 0 means unlimited.
-func New(maxAge, cleanupInterval time.Duration, maxMemory int64) *Store {
+func New(maxAge, cleanupInterval time.Duration, maxMemory int64, opts ...Option) *Store {
 	s := &Store{
 		entries:         make(map[string][]ProfileEntry),
 		maxAge:          maxAge,
 		cleanupInterval: cleanupInterval,
 		maxMemory:       maxMemory,
+		demangler:       &demangler{},
 		changed:         make(chan struct{}),
 		done:            make(chan struct{}),
+	}
+	for _, opt := range opts {
+		opt(s)
 	}
 	go s.cleanupLoop()
 	return s
 }
 
 // Add stores profiles with their dictionary, or discards them if dictionary is
-// nil. The store takes ownership of both and interns the dictionary strings.
+// nil. The store takes ownership of both. It demangles C++ and Rust function
+// names unless WithoutDemangle is set, and interns the dictionary strings.
 func (s *Store) Add(resourceProfiles []*profilespb.ResourceProfiles, dictionary *profilespb.ProfilesDictionary) {
 	if dictionary == nil {
 		s.droppedRequests.Add(1)
 		return
 	}
 
+	if s.demangler != nil {
+		s.demangler.functionNames(dictionary)
+	}
 	interned := internStrings(dictionary.StringTable)
 
 	// Prepare entries without holding the lock.

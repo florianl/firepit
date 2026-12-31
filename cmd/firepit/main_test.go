@@ -91,6 +91,26 @@ func TestLoadConfig(t *testing.T) {
 			},
 		},
 		{
+			name: "demangle is on by default",
+			env:  map[string]string{},
+			validate: func(c *Config) {
+				if c.NoDemangle {
+					t.Error("expected NoDemangle false")
+				}
+			},
+		},
+		{
+			name: "no demangle env var",
+			env: map[string]string{
+				"NO_DEMANGLE": "true",
+			},
+			validate: func(c *Config) {
+				if !c.NoDemangle {
+					t.Error("expected NoDemangle true")
+				}
+			},
+		},
+		{
 			name: "invalid duration env var uses default",
 			env: map[string]string{
 				"PROFILE_TTL": "invalid",
@@ -934,7 +954,6 @@ func TestHandleGPUFlamegraph(t *testing.T) {
 	}{
 		{"", 300, "at::native::fill<float>", "at::native::fill"},
 		{"?resourceType=service.name:trainer", 100, "at::native::fill<float>", "at::native::fill"},
-		{"?demangle=false", 300, kernel, ""},
 		{"?resourceType=service.name:none", 0, "", ""},
 	}
 	for _, tt := range tests {
