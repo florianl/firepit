@@ -91,6 +91,26 @@ func TestLoadConfig(t *testing.T) {
 			},
 		},
 		{
+			name: "GPU view is off by default",
+			env:  map[string]string{},
+			validate: func(c *Config) {
+				if c.GPUView {
+					t.Errorf("expected GPUView false")
+				}
+			},
+		},
+		{
+			name: "GPU view env var",
+			env: map[string]string{
+				"GPU_VIEW": "true",
+			},
+			validate: func(c *Config) {
+				if !c.GPUView {
+					t.Errorf("expected GPUView true")
+				}
+			},
+		},
+		{
 			name: "invalid duration env var uses default",
 			env: map[string]string{
 				"PROFILE_TTL": "invalid",
@@ -268,7 +288,7 @@ func TestWebUIServerBasePath(t *testing.T) {
 func TestAPIMethods(t *testing.T) {
 	st := store.New(5*time.Minute, 30*time.Second, 500*1024*1024)
 	defer st.Close()
-	mux := buildWebUIMux(t, st, Config{})
+	mux := buildWebUIMux(t, st, Config{GPUView: true})
 
 	tests := []struct {
 		method     string
@@ -401,7 +421,7 @@ func TestFlamegraphOptions(t *testing.T) {
 }
 
 func TestHandleConfig(t *testing.T) {
-	handler := handleConfig(Config{VirtualFrames: []string{"service.name"}})
+	handler := handleConfig(Config{VirtualFrames: []string{"service.name"}, GPUView: true})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
 	w := httptest.NewRecorder()
@@ -412,12 +432,28 @@ func TestHandleConfig(t *testing.T) {
 	}
 	var result struct {
 		VirtualFrames []string `json:"virtualFrames"`
+		GPUView       bool     `json:"gpuView"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 		t.Fatalf("response is not valid JSON: %v", err)
 	}
 	if want := []string{"service.name"}; !slices.Equal(result.VirtualFrames, want) {
 		t.Errorf("virtualFrames = %v, want %v", result.VirtualFrames, want)
+	}
+	if !result.GPUView {
+		t.Errorf("gpuView = false, want true")
+	}
+}
+
+func TestGPUViewDisabled(t *testing.T) {
+	st := store.New(5*time.Minute, time.Hour, 0)
+	defer st.Close()
+	mux := buildWebUIMux(t, st, Config{})
+
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/gpu-flamegraph", nil))
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusNotFound)
 	}
 }
 
@@ -892,7 +928,7 @@ func TestHandleSpectrogramSeparatesSampleTypes(t *testing.T) {
 func TestHandleGPUFlamegraph(t *testing.T) {
 	st := store.New(5*time.Minute, time.Hour, 0)
 	defer st.Close()
-	mux := buildWebUIMux(t, st, Config{})
+	mux := buildWebUIMux(t, st, Config{GPUView: true})
 
 	const kernel = "_ZN2at6native4fillIfEEvT_"
 	dict := &profilespb.ProfilesDictionary{

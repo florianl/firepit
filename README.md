@@ -24,7 +24,7 @@ docker run -it --rm \
 	-p 4317:4317 \
 	-p 4318:4318 \
 	-p 8080:8080 \
-	firepit
+	firepit ./firepit
 2026/04/28 06:19:26 INFO Configuration loaded grpc_addr=:4317 http_addr=:4318 web_addr=:8080 base_path="" profile_ttl=5m0s cleanup_interval=30s max_body_size=33554432 max_storage_bytes=524288000
 2026/04/28 06:19:26 INFO OTLP HTTP server listening addr=:4318
 2026/04/28 06:19:26 INFO Web UI listening addr=:8080
@@ -33,6 +33,8 @@ docker run -it --rm \
 ```
 
 Then open [http://localhost:8080](http://localhost:8080) in your browser.
+
+To set [flags](cmd/firepit/README.md#configuration) of firepit, use `ARGS`. For example: `make docker-run ARGS="-profile-ttl 10m"`.
 
 Configure an OTel collector to report profiles to firepit:
 
@@ -77,22 +79,6 @@ The spectrogram view shows how many samples were recorded over time for every at
 The Sandwich view provides a targeted, call-graph perspective for analyzing specific execution flows centered around a selected symbol. On the left, a sortable list of functions displays individual Self and Total sample counts, allowing to pick a function of interest.
 
 ![Sandwich view showing caller and callee graphs](img/sandwich.png)
-
-### GPU Work View
-
-The GPU Work view shows the GPU work of the `gpu_<kind>_time` and `gpu_<kind>_bytes` profiles. The table on the left lists the GPU work. With *Group by: Base name*, the instances of one C++ template are one row.
-
-If you do not select a row, the right side shows the call paths of all GPU work. Select a row to see only the call paths of that work. Then, a small flame graph below the call paths shows where the selected work is in the total. Click a frame there to limit the table to the work below that frame.
-
-*Measure* selects the value that gives the order of the table and the width of the frames:
-
-| Measure | Value | Profiles |
-|---------|-------|----------|
-| GPU time | The time of the GPU work. | All `gpu_<kind>_time` profiles. |
-| Data moved | The bytes that the copy operations, the fill operations and unified memory moved. | `gpu_mem_bytes` and `gpu_uvm_bytes`. |
-| Allocated | The bytes that the application allocated. This is not the memory that is in use. | `gpu_alloc_bytes`. |
-
-The *Calls* and *Mean* columns show only if a `gpu_<kind>_*` profile with the unit `count` gives the calls of the same stacks.
 
 ## ⚠️ Development and Demo Use Only
 

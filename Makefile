@@ -54,12 +54,15 @@ vulncheck:
 docker-build:
 	docker build -t firepit .
 
+# ARGS are the flags for firepit, for example ARGS="-gpu-view".
+# Arguments after the image name replace its CMD, thus the command names the binary again.
+ARGS ?=
 docker-run: docker-build
 	docker run -it --rm \
 		-p 4317:4317 \
 		-p 4318:4318 \
 		-p 8080:8080 \
-		firepit
+		firepit ./firepit $(ARGS)
 
 docker-clean:
 	docker stop firepit 2>/dev/null || true
