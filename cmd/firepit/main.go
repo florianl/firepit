@@ -57,6 +57,8 @@ type Config struct {
 	MaxBodySize      int64
 	MaxStorageBytes  int64
 	RuntimeProfiling bool
+	// NoDemangle keeps C++ and Rust function names as the profiler sent them.
+	NoDemangle bool
 	// VirtualFrames lists attribute keys rendered as virtual frames by default.
 	VirtualFrames []string
 }
@@ -75,6 +77,7 @@ func loadConfig() Config {
 	flag.Int64Var(&cfg.MaxBodySize, "max-body-size", cfg.MaxBodySize, "Maximum request body size in bytes")
 	flag.Int64Var(&cfg.MaxStorageBytes, "max-storage-bytes", cfg.MaxStorageBytes, "Maximum total profile storage in bytes (0 = unlimited)")
 	flag.BoolVar(&cfg.RuntimeProfiling, "pprof", false, "Serve runtime profiling data via http")
+	flag.BoolVar(&cfg.NoDemangle, "no-demangle", cfg.NoDemangle, "Do not demangle C++ and Rust function names at ingest")
 	flag.StringVar(&cfg.FromFile, "from-file", cfg.FromFile, "Path to a JSONL file of proto-JSON encoded profiles to load at startup")
 	virtualFrames := strings.Join(cfg.VirtualFrames, ",")
 	flag.StringVar(&virtualFrames, "virtual-frames", virtualFrames, "Comma separated attribute keys rendered as virtual frames on top of each stack (e.g. service.name,thread.name)")
@@ -128,6 +131,7 @@ func loadConfigFromEnv(getenv func(string) string) Config {
 
 	parseEnv(getenv, "BASE_PATH", parseString, &cfg.BasePath)
 	parseEnv(getenv, "FROM_FILE", parseString, &cfg.FromFile)
+	parseEnv(getenv, "NO_DEMANGLE", strconv.ParseBool, &cfg.NoDemangle)
 	if vf := getenv("VIRTUAL_FRAMES"); vf != "" {
 		cfg.VirtualFrames = profiler.ParseKeyList(vf)
 	}
@@ -163,7 +167,11 @@ func main() {
 	if cfg.FromFile != "" {
 		ttl = 0 // disable TTL eviction when data comes from a file
 	}
-	st := store.New(ttl, cfg.CleanupInterval, cfg.MaxStorageBytes)
+	var storeOpts []store.Option
+	if cfg.NoDemangle {
+		storeOpts = append(storeOpts, store.WithoutDemangle())
+	}
+	st := store.New(ttl, cfg.CleanupInterval, cfg.MaxStorageBytes, storeOpts...)
 	defer st.Close()
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -173,7 +181,7 @@ func main() {
 		"web_addr", cfg.WebAddr, "base_path", cfg.BasePath, "profile_ttl", cfg.ProfileTTL,
 		"cleanup_interval", cfg.CleanupInterval, "max_body_size", cfg.MaxBodySize,
 		"max_storage_bytes", cfg.MaxStorageBytes, "from_file", cfg.FromFile,
-		"virtual_frames", cfg.VirtualFrames)
+		"virtual_frames", cfg.VirtualFrames, "no_demangle", cfg.NoDemangle)
 
 	metrics := &receiver.Metrics{}
 
@@ -680,9 +688,7 @@ func handleSandwichDetail(st *store.Store, agg *profiler.Aggregator, defaultVirt
 
 func handleGPUFlamegraph(st *store.Store) http.HandlerFunc {
 	return getJSON(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		filters := q["resourceType"]
-		opts := profiler.GPUOptions{Demangle: q.Get("demangle") != "false"}
+		filters := r.URL.Query()["resourceType"]
 
 		profiles := make(map[string][]store.ProfileEntry)
 		for _, t := range st.SampleTypes() {
@@ -691,7 +697,7 @@ func handleGPUFlamegraph(st *store.Store) http.HandlerFunc {
 			}
 		}
 
-		if err := json.NewEncoder(w).Encode(profiler.ToGPUFlamegraph(profiles, opts)); err != nil {
+		if err := json.NewEncoder(w).Encode(profiler.ToGPUFlamegraph(profiles)); err != nil {
 			writeEncodingError(w, err)
 		}
 	})

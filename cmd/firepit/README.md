@@ -23,6 +23,7 @@ All options can be set via command-line flags or environment variables. Flags ta
 | `-max-body-size` | `MAX_BODY_SIZE` | `33554432` (32 MiB) | Maximum request body size in bytes for HTTP/OTLP ingestion |
 | `-max-storage-bytes` | `MAX_STORAGE_BYTES` | `524288000` (500 MiB) | Maximum total in-memory profile storage in bytes; `0` disables the limit |
 | `-virtual-frames` | `VIRTUAL_FRAMES` | `""` | Comma separated attribute keys (e.g. `service.name,thread.name`) that are preselected as virtual frames in the flame graph view. See [Virtual frames](#virtual-frames). |
+| `-no-demangle` | `NO_DEMANGLE` | `false` | Keep C++ and Rust function names mangled. By default they are demangled when a profile is received. |
 | `-pprof` | — | `false` | Expose Go runtime profiling data under `<base-path>/debug/pprof` |
 
 ## Usage
