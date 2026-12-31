@@ -100,6 +100,15 @@ func TestLoadConfig(t *testing.T) {
 			},
 		},
 		{
+			name: "demangle is on by default",
+			env:  map[string]string{},
+			validate: func(c *Config) {
+				if c.NoDemangle {
+					t.Error("expected NoDemangle false")
+				}
+			},
+		},
+		{
 			name: "GPU view env var",
 			env: map[string]string{
 				"GPU_VIEW": "true",
@@ -107,6 +116,17 @@ func TestLoadConfig(t *testing.T) {
 			validate: func(c *Config) {
 				if !c.GPUView {
 					t.Errorf("expected GPUView true")
+				}
+			},
+		},
+		{
+			name: "no demangle env var",
+			env: map[string]string{
+				"NO_DEMANGLE": "true",
+			},
+			validate: func(c *Config) {
+				if !c.NoDemangle {
+					t.Error("expected NoDemangle true")
 				}
 			},
 		},
@@ -970,7 +990,6 @@ func TestHandleGPUFlamegraph(t *testing.T) {
 	}{
 		{"", 300, "at::native::fill<float>", "at::native::fill"},
 		{"?resourceType=service.name:trainer", 100, "at::native::fill<float>", "at::native::fill"},
-		{"?demangle=false", 300, kernel, ""},
 		{"?resourceType=service.name:none", 0, "", ""},
 	}
 	for _, tt := range tests {

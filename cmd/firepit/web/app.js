@@ -1296,7 +1296,6 @@ function renderDAGGraph(container, sandwichData) {
 let gpuData = null;
 let gpuMeasure = 'time';
 let gpuGroupBy = 'base';
-let gpuDemangle = true;
 // null: the data makes the decision.
 let gpuHideNative = null;
 let gpuSelectedKey = null;
@@ -1314,7 +1313,6 @@ const GPU_MAP_ROW_PX = 8;
 function fetchAndRenderGPU(force) {
     const params = new URLSearchParams();
     resourceFilterParams(resourceFilters).forEach(f => params.append('resourceType', f));
-    if (!gpuDemangle) params.set('demangle', 'false');
 
     fetchViewData('/api/gpu-flamegraph', toQuery(params), force)
         .then(res => {
@@ -1750,13 +1748,6 @@ function init() {
         // The path to the frame can go through native frames.
         gpuFocusPath = null;
         renderGPUView();
-    });
-    document.getElementById('gpu-demangle-toggle').addEventListener('change', (e) => {
-        gpuDemangle = e.target.checked;
-        // The frames have different names now.
-        gpuSelectedKey = null;
-        gpuFocusPath = null;
-        updateChart(true);
     });
 }
 

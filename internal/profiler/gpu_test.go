@@ -7,16 +7,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ianlancetaylor/demangle"
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	profilespb "go.opentelemetry.io/proto/otlp/profiles/v1development"
 
 	"github.com/florianl/firepit/internal/store"
 )
 
-// Two instances of one PyTorch kernel template.
+// Two instances of one PyTorch kernel template, as the store demangles them.
 const (
 	fillKernel    = "_ZN2at6native29vectorized_elementwise_kernelILi4ENS0_11FillFunctorIfEESt5arrayIPcLm1EEEEviT0_T1_"
-	absKernel     = "_ZN2at6native29vectorized_elementwise_kernelILi4ENS0_10AbsFunctorIfEESt5arrayIPcLm2EEEEviT0_T1_"
 	fillKernelSrc = "at::native::vectorized_elementwise_kernel<4, at::native::FillFunctor<float>, std::array<char*, 1ul> >"
 	absKernelSrc  = "at::native::vectorized_elementwise_kernel<4, at::native::AbsFunctor<float>, std::array<char*, 2ul> >"
 	kernelBase    = "at::native::vectorized_elementwise_kernel"
@@ -167,8 +167,8 @@ func TestParseGPUSampleType(t *testing.T) {
 
 func gpuProfiles() map[string][]store.ProfileEntry {
 	f := newGPUFixture()
-	fill := []string{fillKernel + "@cuda", "range:aten::fill_@cuda", "forward@cpython", "train@cpython"}
-	abs := []string{absKernel + "@cuda", "range:aten::abs@cuda", "forward@cpython", "train@cpython"}
+	fill := []string{fillKernelSrc + "@cuda", "range:aten::fill_@cuda", "forward@cpython", "train@cpython"}
+	abs := []string{absKernelSrc + "@cuda", "range:aten::abs@cuda", "forward@cpython", "train@cpython"}
 	sgemm := []string{"sgemm@cuda", "cublasSgemm@native", "backward@cpython", "train@cpython"}
 	copyStack := []string{"memcpy:HtoD@cuda", "to_device@cpython", "train@cpython"}
 
@@ -200,7 +200,7 @@ func gpuProfiles() map[string][]store.ProfileEntry {
 }
 
 func TestToGPUFlamegraph(t *testing.T) {
-	root := ToGPUFlamegraph(gpuProfiles(), GPUOptions{Demangle: true}).Root
+	root := ToGPUFlamegraph(gpuProfiles()).Root
 
 	if root.Name != "root" || root.Value != 1060 {
 		t.Fatalf("root = %q with %d ns, want root with 1060 ns", root.Name, root.Value)
@@ -291,15 +291,75 @@ func TestToGPUFlamegraph(t *testing.T) {
 	}
 }
 
-func TestToGPUFlamegraphKeepsReportedNames(t *testing.T) {
-	root := ToGPUFlamegraph(gpuProfiles(), GPUOptions{}).Root
+func TestToGPUFlamegraphKeepsMangledNames(t *testing.T) {
+	f := newGPUFixture()
+	root := ToGPUFlamegraph(map[string][]store.ProfileEntry{
+		"gpu_kernel_time(nanoseconds)": f.entries(f.sample(1, fillKernel+"@cuda")),
+	}).Root
 
-	node := gpuNodeAt(root, "train", "forward", "range:aten::fill_", fillKernel)
+	node := gpuNodeAt(root, fillKernel)
 	if node == nil || node.Work == nil {
 		t.Fatalf("no work named %s", fillKernel)
 	}
 	if node.Work.Base != "" {
 		t.Errorf("base = %q, want none", node.Work.Base)
+	}
+}
+
+func TestTemplateBase(t *testing.T) {
+	for _, tt := range []struct{ name, want string }{
+		{"sgemm", "sgemm"},
+		{fillKernel, fillKernel},
+		{fillKernelSrc, kernelBase},
+		{"A<int>::B<std::pair<int, long> >::run<4>", "A::B::run"},
+		{"A::operator< <int>", "A::operator<"},
+		{"A::operator<< <int>", "A::operator<<"},
+		{"A::operator<=><int>", "A::operator<=>"},
+		{"A::operator-><int>", "A::operator->"},
+		{"A<int>::operator()<float>", "A::operator()"},
+		{"A<int>::operator std::vector<int>", "A::operator std::vector"},
+		{"A<&B::operator< >::run", "A::run"},
+		{"A<decltype(p->x)>::run", "A::run"},
+		{"cooperator<int>", "cooperator"},
+		{"(anonymous namespace)::run<int>::{lambda()#1}", "(anonymous namespace)::run::{lambda()#1}"},
+		// No template arguments.
+		{"<lambda>", "<lambda>"},
+		{"java.util.HashMap.<init>", "java.util.HashMap.<init>"},
+		{"a < b", "a < b"},
+		// A name that the limit of the length cut off.
+		{"A<B<int>, C<lo", "A"},
+	} {
+		if got := templateBase(tt.name); got != tt.want {
+			t.Errorf("templateBase(%q) = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// The base name of a C++ name is what the demangler prints without template
+// parameters.
+func TestTemplateBaseMatchesDemangler(t *testing.T) {
+	for _, mangled := range []string{
+		fillKernel,
+		"_ZN2at6native29vectorized_elementwise_kernelILi4ENS0_10AbsFunctorIfEESt5arrayIPcLm2EEEEviT0_T1_",
+		"_ZN1AltIiEEbRKT_",
+		"_ZN1AlsIiEERS_RKT_",
+		"_ZNK1AIiEclIfEEvT_",
+		"_ZN1AIiEcvT_IfEEv",
+		"_ZN12_GLOBAL__N_13runIiEEvT_",
+		"_ZZN3fooIiE3barEvENKUlvE_clEv",
+		"_ZNSt6vectorIiSaIiEE9push_backERKi",
+		"_ZN6thrust8cuda_cub4core13_kernel_agentINS0_14__parallel_for16ParallelForAgentINS0_11__transform17unary_transform_fIPfS7_NS5_14no_stencil_tagENS_6negateIfEENS5_21always_true_predicateEEElEESC_lEEvT0_T1_",
+	} {
+		opts := []demangle.Option{demangle.NoParams, demangle.NoEnclosingParams}
+		name, err := demangle.ToString(mangled, opts...)
+		if err != nil {
+			t.Errorf("%s: %v", mangled, err)
+			continue
+		}
+		want := demangle.Filter(mangled, append(opts, demangle.NoTemplateParams)...)
+		if got := templateBase(name); got != want {
+			t.Errorf("templateBase(%q) = %q, want %q", name, got, want)
+		}
 	}
 }
 
@@ -309,7 +369,7 @@ func TestToGPUFlamegraphEmpty(t *testing.T) {
 		{"samples(count)": newGPUFixture().entries()},
 		{"gpu_kernel_time(nanoseconds)": {{}}},
 	} {
-		root := ToGPUFlamegraph(profiles, GPUOptions{Demangle: true}).Root
+		root := ToGPUFlamegraph(profiles).Root
 		if root == nil || root.Value != 0 || len(root.Children) != 0 {
 			t.Errorf("got %+v, want an empty root", root)
 		}
@@ -324,7 +384,7 @@ func TestToGPUFlamegraphLimitsShapes(t *testing.T) {
 	}
 	root := ToGPUFlamegraph(map[string][]store.ProfileEntry{
 		"gpu_kernel_time(nanoseconds)": f.entries(samples...),
-	}, GPUOptions{}).Root
+	}).Root
 
 	work := gpuNodeAt(root, "k").Work
 	if len(work.Shapes) != maxGPUShapes || work.OtherShapes != 2 {
@@ -348,7 +408,7 @@ func TestToGPUFlamegraphLimitsRoutes(t *testing.T) {
 
 	root := ToGPUFlamegraph(map[string][]store.ProfileEntry{
 		"gpu_mem_bytes(bytes)": f.entries(samples...),
-	}, GPUOptions{}).Root
+	}).Root
 
 	work := gpuNodeAt(root, "memcpy:HtoD").Work
 	if len(work.Routes) != maxGPURoutes || work.OtherRoutes != 3 {

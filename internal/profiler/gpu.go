@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ianlancetaylor/demangle"
 	profilespb "go.opentelemetry.io/proto/otlp/profiles/v1development"
 
 	"github.com/florianl/firepit/internal/store"
@@ -30,9 +29,6 @@ const maxGPUShapes = 8
 // The profile does not limit the values of the attributes.
 const maxGPURoutes = 8
 
-// The limit is 2^10 characters. Nested templates give names of some kilobytes.
-const maxDemangledLen = 10
-
 type gpuMeasure int
 
 const (
@@ -40,10 +36,6 @@ const (
 	gpuBytes
 	gpuCalls
 )
-
-type GPUOptions struct {
-	Demangle bool
-}
 
 type GPUFlamegraph struct {
 	Root *GPUNode `json:"root"`
@@ -142,12 +134,8 @@ func IsGPUProfile(sampleType string) bool {
 
 // ToGPUFlamegraph merges the GPU profiles, which have their sample type as
 // key. Work without GPU time and without bytes is not in the result.
-func ToGPUFlamegraph(profiles map[string][]store.ProfileEntry, opts GPUOptions) *GPUFlamegraph {
-	b := gpuBuilder{
-		root:  &GPUNode{Name: "root"},
-		opts:  opts,
-		names: make(map[string]gpuName),
-	}
+func ToGPUFlamegraph(profiles map[string][]store.ProfileEntry) *GPUFlamegraph {
+	b := gpuBuilder{root: &GPUNode{Name: "root"}}
 
 	resolver := stackResolverPool.Get().(*stackResolver)
 	// The sort makes the result the same for each call.
@@ -173,30 +161,65 @@ func ToGPUFlamegraph(profiles map[string][]store.ProfileEntry, opts GPUOptions) 
 
 type gpuBuilder struct {
 	root *GPUNode
-	opts GPUOptions
-	// Many samples have the same frames. Thus each name is demangled one time.
-	names map[string]gpuName
 }
 
-type gpuName struct {
-	display string
-	base    string
+// Operators with angle brackets. The longer ones are first because "<" also
+// starts "<<".
+var angleOperators = []string{"<=>", "<<=", ">>=", "->*", "<<", ">>", "<=", ">=", "->", "<", ">"}
+
+func isNameByte(c byte) bool {
+	return c == '_' || c >= 0x80 || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
 }
 
-func (b *gpuBuilder) name(raw string) gpuName {
-	if n, ok := b.names[raw]; ok {
-		return n
+// templateBase returns the demangled C++ name without its template arguments.
+// The store keeps only one name for each function, thus the base name comes
+// from the text of that name.
+func templateBase(name string) string {
+	if strings.IndexByte(name, '<') < 0 {
+		return name
 	}
-	n := gpuName{display: raw, base: raw}
-	if b.opts.Demangle {
-		// No parameters: the names of GPU kernels are long without them.
-		n.display = demangle.Filter(raw, demangle.NoParams, demangle.NoEnclosingParams,
-			demangle.MaxLength(maxDemangledLen))
-		n.base = demangle.Filter(raw, demangle.NoParams, demangle.NoEnclosingParams,
-			demangle.NoTemplateParams, demangle.MaxLength(maxDemangledLen))
+	var b strings.Builder
+	// More than 0 in template arguments. The result does not get them.
+	depth := 0
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c == 'o' && strings.HasPrefix(name[i:], "operator") && (i == 0 || !isNameByte(name[i-1])) {
+			// The brackets of an operator are not template arguments.
+			end := i + len("operator")
+			for _, op := range angleOperators {
+				if strings.HasPrefix(name[end:], op) {
+					end += len(op)
+					break
+				}
+			}
+			if depth == 0 {
+				b.WriteString(name[i:end])
+				// A space separates operator< from its arguments.
+				rest := strings.TrimPrefix(name[end:], " ")
+				if strings.HasPrefix(rest, "<") {
+					depth = 1
+					end = len(name) - len(rest) + 1
+				}
+			}
+			i = end - 1
+			continue
+		}
+		switch {
+		case depth > 0:
+			if c == '<' {
+				depth++
+			} else if c == '>' && name[i-1] != '-' {
+				// "->" does not close the arguments.
+				depth--
+			}
+		// Other brackets are part of the name, for example <lambda>.
+		case c == '<' && i > 0 && (isNameByte(name[i-1]) || name[i-1] == ')' || name[i-1] == ']'):
+			depth = 1
+		default:
+			b.WriteByte(c)
+		}
 	}
-	b.names[raw] = n
-	return n
+	return b.String()
 }
 
 func (b *gpuBuilder) addProfile(profile *profilespb.Profile, resolver *stackResolver, kind string, measure gpuMeasure) {
@@ -215,18 +238,16 @@ func (b *gpuBuilder) addProfile(profile *profilespb.Profile, resolver *stackReso
 
 		node := b.root
 		node.add(measure, value)
-		var name gpuName
 		for _, frame := range stack {
-			name = b.name(frame.Name)
-			node = node.child(name.display, frame)
+			node = node.child(frame.Name, frame)
 			node.add(measure, value)
 		}
 
 		work := node.Work
 		if work == nil {
 			work = &GPUWork{Kind: kind}
-			if name.base != name.display {
-				work.Base = name.base
+			if base := templateBase(node.Name); base != node.Name {
+				work.Base = base
 			}
 			node.Work = work
 		}
