@@ -1679,8 +1679,14 @@ function setupSandwichDivider(divider, leftPanel, onResize) {
     });
 }
 
+// enableGPUView adds the GPU Work view, which index.html does not list because it is experimental.
+function enableGPUView() {
+    const select = document.getElementById('view-select');
+    select.insertBefore(new Option('GPU Work', 'gpu'), select.querySelector('option[value="heatmap"]'));
+}
+
 function init() {
-    // Load the configured default virtual frames before the first render.
+    // The first render needs the server configuration.
     fetch(window.__BASE_PATH__ + '/api/config')
         .then(r => r.json())
         .then(cfg => {
@@ -1688,6 +1694,7 @@ function init() {
                 virtualFrames = cfg.virtualFrames;
                 rebuildVirtualFrameControls();
             }
+            if (cfg && cfg.gpuView === true) enableGPUView();
         })
         .catch(() => {})
         .finally(() => {

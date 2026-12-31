@@ -5,7 +5,7 @@
 - Add Spectrogram view
 - Add support for CUDA frames
 - Add Clear button and `POST /api/clear` to remove all profiles
-- Add GPU Work view for the time and the bytes of GPU work
+- Add experimental GPU Work view for the time and the bytes of GPU work, off by default (`-gpu-view`)
 - Demangle C++ and Rust function names at ingest; `-no-demangle` / `NO_DEMANGLE` disables it
 - Flame Graph view: scroll to the frames of deep stacks instead of cutting them off
 

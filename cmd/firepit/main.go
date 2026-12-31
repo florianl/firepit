@@ -61,6 +61,8 @@ type Config struct {
 	NoDemangle bool
 	// VirtualFrames lists attribute keys rendered as virtual frames by default.
 	VirtualFrames []string
+	// GPUView shows the GPU Work view, which is experimental and thus off by default.
+	GPUView bool
 }
 
 // loadConfig loads configuration from environment variables and command-line flags
@@ -77,6 +79,7 @@ func loadConfig() Config {
 	flag.Int64Var(&cfg.MaxBodySize, "max-body-size", cfg.MaxBodySize, "Maximum request body size in bytes")
 	flag.Int64Var(&cfg.MaxStorageBytes, "max-storage-bytes", cfg.MaxStorageBytes, "Maximum total profile storage in bytes (0 = unlimited)")
 	flag.BoolVar(&cfg.RuntimeProfiling, "pprof", false, "Serve runtime profiling data via http")
+	flag.BoolVar(&cfg.GPUView, "gpu-view", cfg.GPUView, "Show the experimental GPU Work view")
 	flag.BoolVar(&cfg.NoDemangle, "no-demangle", cfg.NoDemangle, "Do not demangle C++ and Rust function names at ingest")
 	flag.StringVar(&cfg.FromFile, "from-file", cfg.FromFile, "Path to a JSONL file of proto-JSON encoded profiles to load at startup")
 	virtualFrames := strings.Join(cfg.VirtualFrames, ",")
@@ -131,6 +134,7 @@ func loadConfigFromEnv(getenv func(string) string) Config {
 
 	parseEnv(getenv, "BASE_PATH", parseString, &cfg.BasePath)
 	parseEnv(getenv, "FROM_FILE", parseString, &cfg.FromFile)
+	parseEnv(getenv, "GPU_VIEW", strconv.ParseBool, &cfg.GPUView)
 	parseEnv(getenv, "NO_DEMANGLE", strconv.ParseBool, &cfg.NoDemangle)
 	if vf := getenv("VIRTUAL_FRAMES"); vf != "" {
 		cfg.VirtualFrames = profiler.ParseKeyList(vf)
@@ -181,7 +185,8 @@ func main() {
 		"web_addr", cfg.WebAddr, "base_path", cfg.BasePath, "profile_ttl", cfg.ProfileTTL,
 		"cleanup_interval", cfg.CleanupInterval, "max_body_size", cfg.MaxBodySize,
 		"max_storage_bytes", cfg.MaxStorageBytes, "from_file", cfg.FromFile,
-		"virtual_frames", cfg.VirtualFrames, "no_demangle", cfg.NoDemangle)
+		"virtual_frames", cfg.VirtualFrames, "no_demangle", cfg.NoDemangle,
+		"gpu_view", cfg.GPUView)
 
 	metrics := &receiver.Metrics{}
 
@@ -355,7 +360,9 @@ func buildWebUI(st *store.Store, metrics *receiver.Metrics, cfg Config) (*http.S
 	mux.HandleFunc(base+"/api/spectrogram", compressResponse(cache.wrap(handleSpectrogram(st))))
 	mux.HandleFunc(base+"/api/sandwich", compressResponse(cache.wrap(handleSandwich(st, agg, cfg.VirtualFrames))))
 	mux.HandleFunc(base+"/api/sandwich-detail", compressResponse(cache.wrap(handleSandwichDetail(st, agg, cfg.VirtualFrames))))
-	mux.HandleFunc(base+"/api/gpu-flamegraph", compressResponse(cache.wrap(handleGPUFlamegraph(st))))
+	if cfg.GPUView {
+		mux.HandleFunc(base+"/api/gpu-flamegraph", compressResponse(cache.wrap(handleGPUFlamegraph(st))))
+	}
 	mux.HandleFunc(base+"/api/profiles", compressResponse(cache.wrap(handleProfiles(st))))
 	mux.HandleFunc(base+"/api/resource-attributes", compressResponse(cache.wrap(handleResourceAttributes(st))))
 	mux.HandleFunc(base+"/api/attribute-keys", compressResponse(cache.wrap(handleAttributeKeys(st))))
@@ -632,7 +639,10 @@ func handleConfig(cfg Config) http.HandlerFunc {
 			virtualFrames = []string{}
 		}
 
-		json.NewEncoder(w).Encode(map[string]any{"virtualFrames": virtualFrames})
+		json.NewEncoder(w).Encode(map[string]any{
+			"virtualFrames": virtualFrames,
+			"gpuView":       cfg.GPUView,
+		})
 	})
 }
 
