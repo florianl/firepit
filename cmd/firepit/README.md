@@ -24,6 +24,7 @@ All options can be set via command-line flags or environment variables. Flags ta
 | `-max-storage-bytes` | `MAX_STORAGE_BYTES` | `524288000` (500 MiB) | Maximum total in-memory profile storage in bytes; `0` disables the limit |
 | `-virtual-frames` | `VIRTUAL_FRAMES` | `""` | Comma separated attribute keys (e.g. `service.name,thread.name`) that are preselected as virtual frames in the flame graph view. See [Virtual frames](#virtual-frames). |
 | `-gpu-view` | `GPU_VIEW` | `false` | Show the experimental [GPU Work view](../../EXPERIMENTAL.md#gpu-work-view) |
+| `-debuginfod` | `DEBUGINFOD` | `false` | Get the function names of native frames from a debuginfod server. Experimental, see [Native symbols from debuginfod](../../EXPERIMENTAL.md#native-symbols-from-debuginfod). |
 | `-no-demangle` | `NO_DEMANGLE` | `false` | Keep C++ and Rust function names mangled. By default they are demangled when a profile is received. |
 | `-pprof` | — | `false` | Expose Go runtime profiling data under `<base-path>/debug/pprof` |
 
@@ -70,6 +71,8 @@ The Web UI server exposes two endpoints about firepit itself:
 | `firepit_store_limit_bytes` | gauge | Storage limit; `0` if unlimited |
 | `firepit_store_profiles_added_total` | counter | Profiles added to the store |
 | `firepit_store_profiles_removed_total{reason}` | counter | Profiles removed, by reason (`expired`, `evicted`) |
+| `firepit_debuginfod_executables_total{result}` | counter | Executables for which firepit asked the debuginfod server, by result (`found`, `not_found`, `failed`). Only with `-debuginfod`. |
+| `firepit_debuginfod_cache_bytes` | gauge | Size of the symbols from the debuginfod server. Only with `-debuginfod`. |
 | `firepit_heap_objects_bytes` | gauge | Memory occupied by objects on the Go heap |
 | `firepit_goroutines` | gauge | Number of goroutines |
 | `firepit_start_time_seconds` | gauge | Start time of the process |

@@ -89,6 +89,17 @@ func handleMetrics(st *store.Store, recv *receiver.Metrics, started time.Time) h
 		w.sample("firepit_store_profiles_removed_total", m.ExpiredProfiles, "reason", "expired")
 		w.sample("firepit_store_profiles_removed_total", m.EvictedProfiles, "reason", "evicted")
 
+		if d := m.Debuginfod; d != nil {
+			w.family("firepit_debuginfod_executables_total", "counter",
+				"Executables for which firepit asked the debuginfod server, by result: "+
+					"found, not_found, or failed if the server gave no usable answer.")
+			w.sample("firepit_debuginfod_executables_total", d.Found, "result", "found")
+			w.sample("firepit_debuginfod_executables_total", d.NotFound, "result", "not_found")
+			w.sample("firepit_debuginfod_executables_total", d.Failed, "result", "failed")
+			w.metric("firepit_debuginfod_cache_bytes", "gauge",
+				"Size of the symbols from the debuginfod server.", d.CacheBytes)
+		}
+
 		heapSample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
 		metrics.Read(heapSample)
 		w.metric("firepit_heap_objects_bytes", "gauge",

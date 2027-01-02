@@ -63,7 +63,13 @@ type Config struct {
 	VirtualFrames []string
 	// GPUView shows the GPU Work view, which is experimental and thus off by default.
 	GPUView bool
+	// Debuginfod gets the names of native frames from debuginfodURL. It is
+	// experimental and sends build IDs to that server, thus it is off by default.
+	Debuginfod bool
 }
+
+// debuginfodURL is a public server that also asks the servers of the Linux distributions.
+const debuginfodURL = "https://debuginfod.elfutils.org"
 
 // loadConfig loads configuration from environment variables and command-line flags
 func loadConfig() Config {
@@ -80,6 +86,7 @@ func loadConfig() Config {
 	flag.Int64Var(&cfg.MaxStorageBytes, "max-storage-bytes", cfg.MaxStorageBytes, "Maximum total profile storage in bytes (0 = unlimited)")
 	flag.BoolVar(&cfg.RuntimeProfiling, "pprof", false, "Serve runtime profiling data via http")
 	flag.BoolVar(&cfg.GPUView, "gpu-view", cfg.GPUView, "Show the experimental GPU Work view")
+	flag.BoolVar(&cfg.Debuginfod, "debuginfod", cfg.Debuginfod, "Experimental: get the function names of native frames from "+debuginfodURL)
 	flag.BoolVar(&cfg.NoDemangle, "no-demangle", cfg.NoDemangle, "Do not demangle C++ and Rust function names at ingest")
 	flag.StringVar(&cfg.FromFile, "from-file", cfg.FromFile, "Path to a JSONL file of proto-JSON encoded profiles to load at startup")
 	virtualFrames := strings.Join(cfg.VirtualFrames, ",")
@@ -135,6 +142,7 @@ func loadConfigFromEnv(getenv func(string) string) Config {
 	parseEnv(getenv, "BASE_PATH", parseString, &cfg.BasePath)
 	parseEnv(getenv, "FROM_FILE", parseString, &cfg.FromFile)
 	parseEnv(getenv, "GPU_VIEW", strconv.ParseBool, &cfg.GPUView)
+	parseEnv(getenv, "DEBUGINFOD", strconv.ParseBool, &cfg.Debuginfod)
 	parseEnv(getenv, "NO_DEMANGLE", strconv.ParseBool, &cfg.NoDemangle)
 	if vf := getenv("VIRTUAL_FRAMES"); vf != "" {
 		cfg.VirtualFrames = profiler.ParseKeyList(vf)
@@ -175,6 +183,9 @@ func main() {
 	if cfg.NoDemangle {
 		storeOpts = append(storeOpts, store.WithoutDemangle())
 	}
+	if cfg.Debuginfod {
+		storeOpts = append(storeOpts, store.WithDebuginfod(debuginfodURL))
+	}
 	st := store.New(ttl, cfg.CleanupInterval, cfg.MaxStorageBytes, storeOpts...)
 	defer st.Close()
 
@@ -186,7 +197,7 @@ func main() {
 		"cleanup_interval", cfg.CleanupInterval, "max_body_size", cfg.MaxBodySize,
 		"max_storage_bytes", cfg.MaxStorageBytes, "from_file", cfg.FromFile,
 		"virtual_frames", cfg.VirtualFrames, "no_demangle", cfg.NoDemangle,
-		"gpu_view", cfg.GPUView)
+		"gpu_view", cfg.GPUView, "debuginfod", cfg.Debuginfod)
 
 	metrics := &receiver.Metrics{}
 

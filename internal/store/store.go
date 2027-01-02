@@ -16,6 +16,8 @@ import (
 
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	profilespb "go.opentelemetry.io/proto/otlp/profiles/v1development"
+
+	"github.com/florianl/firepit/internal/debuginfod"
 )
 
 type ProfileEntry struct {
@@ -31,6 +33,8 @@ type ProfileEntry struct {
 	Size                int64
 	// interned keeps the strings of Dictionary interned while the entry is stored.
 	interned []unique.Handle[string]
+	// pending reports that native frames of Dictionary wait for their symbols.
+	pending bool
 }
 
 // internStrings replaces the strings of table with interned copies and returns
@@ -181,6 +185,7 @@ type Store struct {
 	cleanupInterval time.Duration
 	maxMemory       int64 // 0 = unlimited
 	demangler       *demangler
+	symbolizer      *symbolizer // nil = off
 	totalBytes      int64
 	lastID          uint64 // guarded by mu
 	generation      atomic.Uint64
@@ -204,6 +209,8 @@ type Metrics struct {
 	ExpiredProfiles uint64 // removed after the retention time
 	EvictedProfiles uint64 // removed to meet the memory limit
 	DroppedRequests uint64 // requests without dictionary
+	// Debuginfod is nil if the store does not use a debuginfod server.
+	Debuginfod *debuginfod.Metrics
 }
 
 // Metrics returns the current metrics of the store.
@@ -223,6 +230,10 @@ func (s *Store) Metrics() Metrics {
 	for _, entries := range s.entries {
 		m.Profiles += len(entries)
 	}
+	if s.symbolizer != nil {
+		dm := s.symbolizer.client.Metrics()
+		m.Debuginfod = &dm
+	}
 	return m
 }
 
@@ -232,6 +243,12 @@ type Option func(*Store)
 // WithoutDemangle makes the store keep function names as the profiler sent them.
 func WithoutDemangle() Option {
 	return func(s *Store) { s.demangler = nil }
+}
+
+// WithDebuginfod makes the store get the function names of native frames from
+// the debuginfod server at url.
+func WithDebuginfod(url string) Option {
+	return func(s *Store) { s.symbolizer = &symbolizer{client: debuginfod.New(url)} }
 }
 
 // New creates a new Store with the specified max age, cleanup interval, and max memory.
@@ -250,18 +267,27 @@ func New(maxAge, cleanupInterval time.Duration, maxMemory int64, opts ...Option)
 		opt(s)
 	}
 	go s.cleanupLoop()
+	if s.symbolizer != nil {
+		go s.resymbolizeLoop()
+	}
 	return s
 }
 
 // Add stores profiles with their dictionary, or discards them if dictionary is
-// nil. The store takes ownership of both. It demangles C++ and Rust function
-// names unless WithoutDemangle is set, and interns the dictionary strings.
+// nil. The store takes ownership of both. It adds function names to native
+// frames if WithDebuginfod is set, now or when their symbols arrive, demangles C++ and Rust function names
+// unless WithoutDemangle is set, and interns the dictionary strings.
 func (s *Store) Add(resourceProfiles []*profilespb.ResourceProfiles, dictionary *profilespb.ProfilesDictionary) {
 	if dictionary == nil {
 		s.droppedRequests.Add(1)
 		return
 	}
 
+	// The names from the symbolizer are mangled, thus it goes first.
+	pending := false
+	if s.symbolizer != nil {
+		dictionary, pending = s.symbolizer.nativeFrames(dictionary)
+	}
 	if s.demangler != nil {
 		s.demangler.functionNames(dictionary)
 	}
@@ -338,6 +364,7 @@ func (s *Store) Add(resourceProfiles []*profilespb.ResourceProfiles, dictionary 
 					ResourceAttributes:  resAttrs,
 					SampleAttributeKeys: sampleKeys,
 					interned:            interned,
+					pending:             pending,
 				}
 				entry.Size = int64(unsafe.Sizeof(entry)) + stringsSize(sampleKeys) +
 					profileSize(profile) + dictShare + resShare
@@ -645,4 +672,7 @@ func (s *Store) evictOldest() int {
 
 func (s *Store) Close() {
 	close(s.done)
+	if s.symbolizer != nil {
+		s.symbolizer.client.Close()
+	}
 }
