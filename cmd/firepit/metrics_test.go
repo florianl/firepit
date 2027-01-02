@@ -150,3 +150,30 @@ func TestHealth(t *testing.T) {
 		}
 	}
 }
+
+func TestMetricsDebuginfod(t *testing.T) {
+	// The metrics show only if the store uses a debuginfod server.
+	for _, enabled := range []bool{false, true} {
+		var opts []store.Option
+		if enabled {
+			// No profile arrives, thus there is no request to this address.
+			opts = append(opts, store.WithDebuginfod("http://127.0.0.1:0"))
+		}
+		st := store.New(time.Hour, time.Hour, 0, opts...)
+		mux, stop := buildWebUI(st, &receiver.Metrics{}, Config{})
+		samples := scrape(t, mux, "/metrics")
+		stop()
+		st.Close()
+
+		for _, name := range []string{
+			`firepit_debuginfod_executables_total{result="found"}`,
+			`firepit_debuginfod_executables_total{result="not_found"}`,
+			`firepit_debuginfod_executables_total{result="failed"}`,
+			`firepit_debuginfod_cache_bytes`,
+		} {
+			if got, ok := samples[name]; ok != enabled || (ok && got != "0") {
+				t.Errorf("debuginfod %t: %s = %q, present %t", enabled, name, got, ok)
+			}
+		}
+	}
+}

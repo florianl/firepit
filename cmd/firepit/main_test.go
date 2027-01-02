@@ -106,6 +106,9 @@ func TestLoadConfig(t *testing.T) {
 				if c.NoDemangle {
 					t.Error("expected NoDemangle false")
 				}
+				if c.Debuginfod {
+					t.Error("expected Debuginfod false")
+				}
 			},
 		},
 		{
@@ -127,6 +130,17 @@ func TestLoadConfig(t *testing.T) {
 			validate: func(c *Config) {
 				if !c.NoDemangle {
 					t.Error("expected NoDemangle true")
+				}
+			},
+		},
+		{
+			name: "debuginfod env var",
+			env: map[string]string{
+				"DEBUGINFOD": "true",
+			},
+			validate: func(c *Config) {
+				if !c.Debuginfod {
+					t.Error("expected Debuginfod true")
 				}
 			},
 		},
